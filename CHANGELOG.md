@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
   - Env files are merged (comments/unmanaged keys preserved), backed up as `*.bak`, and refuse to overwrite remote Supabase URLs without `--force`.
   - Unit tests for status parsing, env merging and seed user fixtures (`node --test`).
 
+### Fixed
+
+- Local layout after the audit remediation: the fixed navbar no longer overlaps page content (`.app-main` reserves 3rem), the map/list page is stacked again on every breakpoint (map on top, list below) and its height accounts for the navbar. Browser check at 1000×700 confirms map top = 60px and list below map.
+- "Supabase not configured" after `pnpm setup:local`: Quasar only exposed the `QCLI_` client prefix, so the generated `VITE_*` variables were invisible. `build.env.clientPrefix` now exposes both `QCLI_` and `VITE_`, `envValue` uses static `import.meta.env.KEY` access, the boot file lists the missing variables, and the login page shows an actionable message. The setup script also warns to restart running dev servers after rewriting `.env`/`.dev.vars`. Regression test: `src/lib/__tests__/env.test.ts`.
+
 ### Changed
 
 - Spec: `spec/spec-082-audit-remediation-p0-security.md`; applied the P0 security/business-rule findings plus the structural UI fixes.

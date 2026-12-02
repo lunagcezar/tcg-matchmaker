@@ -43,6 +43,12 @@ export default defineConfig((ctx) => {
         // extendTsConfig (tsConfig) {}
       },
 
+      // Expose both prefixes to the client code (`import.meta.env`).
+      // Quasar's default is only `QCLI_`.
+      env: {
+        clientPrefix: ['QCLI_', 'VITE_'],
+      },
+
       // https://v2.quasar.dev/quasar-cli-vite/page-routing-with-vue-router#filename-based-routing
       // filenameBasedRouting: true,
 
@@ -57,9 +63,6 @@ export default defineConfig((ctx) => {
       // minify: false,
       // distDir
 
-      extendViteConf(viteConf) {
-        viteConf.envPrefix = ['VITE_', 'QCLI_'];
-      },
       // viteVuePluginOptions: {},
 
       vitePlugins: [

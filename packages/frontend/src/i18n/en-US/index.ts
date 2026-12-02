@@ -44,6 +44,8 @@ export default {
     accountCreated: 'Account created! Check your email if confirmation is enabled.',
     signupFailed: 'Failed to create account',
     captchaFailed: 'CAPTCHA verification failed',
+    supabaseNotConfigured:
+      'Supabase is not configured. Run "pnpm setup:local" and restart the dev server.',
     banned: 'Your account has been banned',
     deleted: 'This account no longer exists',
     suspended: 'Your account is suspended',

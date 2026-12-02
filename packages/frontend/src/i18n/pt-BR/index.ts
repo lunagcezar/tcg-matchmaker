@@ -44,6 +44,8 @@ export default {
     accountCreated: 'Conta criada! Verifique seu email se a confirmação estiver ativa.',
     signupFailed: 'Não foi possível criar a conta',
     captchaFailed: 'Falha na verificação do CAPTCHA',
+    supabaseNotConfigured:
+      'Supabase não configurado. Rode "pnpm setup:local" e reinicie o servidor de desenvolvimento.',
     banned: 'Sua conta foi banida',
     deleted: 'Esta conta não existe mais',
     suspended: 'Sua conta está suspensa',

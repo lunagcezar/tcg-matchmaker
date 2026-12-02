@@ -186,6 +186,11 @@ async function main() {
 
   if (!options.dryRun) {
     console.log(`\n${changedFiles} arquivo(s) atualizado(s). Backups: *.bak`);
+    if (changedFiles > 0) {
+      console.log(
+        '→ Reinicie os dev servers em execução (frontend/worker) para recarregar .env/.dev.vars.',
+      );
+    }
   }
 
   if (options.dryRun) {

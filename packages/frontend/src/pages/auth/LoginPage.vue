@@ -73,6 +73,7 @@ async function handleLogin(data: Record<string, unknown>) {
     if (message === ACCOUNT_BANNED_MESSAGE) error.value = t('auth.banned');
     else if (message === ACCOUNT_DELETED_MESSAGE) error.value = t('auth.deleted');
     else if (message === 'Account is suspended') error.value = t('auth.suspended');
+    else if (message === 'Supabase not configured') error.value = t('auth.supabaseNotConfigured');
     else error.value = message || 'Failed to sign in';
   } finally {
     loading.value = false;

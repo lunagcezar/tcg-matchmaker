@@ -349,7 +349,8 @@ pre,
   min-width: 0;
   min-height: 0;
   flex: 1 1 0%;
-  padding: 0;
+  /* Reserve the fixed navbar height so pages never render underneath it. */
+  padding: 3rem 0 0;
 }
 
 .app-main .q-page {
@@ -357,9 +358,12 @@ pre,
   padding: 1.5rem 1rem 3rem;
 }
 
-/* Full-bleed layout: the map/list page manages its own spacing. */
+/* Full-bleed layout: the map/list page manages its own spacing and height. */
 .app-main .q-page.map-list-layout {
   padding: 0;
+  /* Quasar sets an inline min-height on QPage; the fixed layout must win. */
+  min-height: 0 !important;
+  height: calc(100dvh - 3rem);
 }
 
 :where(a, button, .q-btn, .q-item, [tabindex]):focus-visible {
