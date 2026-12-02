@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page>
     <AdminPageHeader :title="$t('admin.reports')" />
     <AdminTable :rows="reports" :columns="columns" :loading="loading">
       <template #body-cell-status="{ row }">
@@ -13,6 +13,7 @@
             dense
             icon="check"
             color="positive"
+            :aria-label="$t('admin.resolve')"
             @click="resolveReport(row.id as string)"
           />
           <q-btn
@@ -21,6 +22,7 @@
             dense
             icon="clear"
             color="grey"
+            :aria-label="$t('admin.dismiss')"
             @click="dismissReport(row.id as string)"
           />
         </q-td>

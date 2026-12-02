@@ -10,6 +10,7 @@ vi.stubGlobal('fetch', vi.fn());
 const supabaseMock = vi.hoisted(() => ({
   auth: {
     signInWithPassword: vi.fn(),
+    setSession: vi.fn(),
     signOut: vi.fn(),
     getSession: vi.fn(),
   },
@@ -120,7 +121,7 @@ describe('useAuthStore', () => {
       expect(supabaseMock.auth.signOut).not.toHaveBeenCalled();
     });
 
-    it('keeps the session when the profile fetch fails transiently', async () => {
+    it('signs out when the profile cannot be loaded', async () => {
       supabaseMock.auth.signInWithPassword.mockResolvedValue({
         data: { user: { id: 'u1', email: 'luna@test.com' } },
         error: null,
@@ -128,11 +129,46 @@ describe('useAuthStore', () => {
       (globalThis.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
 
       const store = useAuthStore();
-      await store.signIn('luna@test.com', 'password123');
+      await expect(store.signIn('luna@test.com', 'password123')).rejects.toThrow('network');
 
-      expect(store.user?.id).toBe('u1');
+      expect(store.user).toBeNull();
       expect(store.profile).toBeNull();
-      expect(supabaseMock.auth.signOut).not.toHaveBeenCalled();
+      expect(supabaseMock.auth.signOut).toHaveBeenCalled();
+    });
+
+    it('signs in by username through the server endpoint', async () => {
+      mockFetchJson({ access_token: 'access', refresh_token: 'refresh' }, null);
+      supabaseMock.auth.setSession.mockResolvedValue({
+        data: { user: { id: 'u1', email: 'luna@test.com' } },
+        error: null,
+      });
+
+      // First fetch resolves the login session, second loads the profile.
+      (globalThis.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          json: vi.fn().mockResolvedValue({
+            data: { access_token: 'access', refresh_token: 'refresh' },
+            error: null,
+            meta: null,
+          }),
+        })
+        .mockResolvedValueOnce({
+          json: vi.fn().mockResolvedValue({
+            data: { id: 'u1', email: 'luna@test.com', username: 'luna', role: 'player' },
+            error: null,
+            meta: null,
+          }),
+        });
+
+      const store = useAuthStore();
+      await store.signIn('luna', 'password123');
+
+      expect(supabaseMock.auth.signInWithPassword).not.toHaveBeenCalled();
+      expect(supabaseMock.auth.setSession).toHaveBeenCalledWith({
+        access_token: 'access',
+        refresh_token: 'refresh',
+      });
+      expect(store.profile?.username).toBe('luna');
     });
   });
 

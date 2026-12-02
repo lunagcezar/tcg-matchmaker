@@ -1,6 +1,6 @@
 <template>
-  <q-page class="q-pa-md">
-    <AdminPageHeader title="Manage Stores" />
+  <q-page>
+    <AdminPageHeader :title="$t('admin.manageStores')" />
     <AdminTable :rows="stores" :columns="columns" :loading="loading">
       <template #body-cell-status="{ row }">
         <q-td><StatusBadge :status="(row.status as string) || 'inactive'" /></q-td>

@@ -3,9 +3,11 @@
     <div v-if="items.length === 0 && !loading" class="text-center q-py-xl text-grey">
       <slot name="empty">{{ emptyText }}</slot>
     </div>
-    <template v-for="item in items" :key="item.id">
-      <slot name="item" :item="item" />
-    </template>
+    <div :class="itemContainerClass">
+      <template v-for="item in items" :key="item.id">
+        <slot name="item" :item="item" />
+      </template>
+    </div>
     <template #loading>
       <div class="row justify-center q-my-md">
         <q-spinner color="primary" size="2rem" />
@@ -24,9 +26,11 @@ interface Props {
   loading: boolean;
   emptyText?: string;
   scrollTarget?: HTMLElement;
+  /** Optional class for the wrapper that groups the rendered items (e.g. a Quasar row). */
+  itemContainerClass?: string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { itemContainerClass: '' });
 const emit = defineEmits<{
   (e: 'load-more', index: number, done: (stop?: boolean) => void): void;
 }>();

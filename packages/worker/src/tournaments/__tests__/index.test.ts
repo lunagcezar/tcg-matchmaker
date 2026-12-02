@@ -66,7 +66,7 @@ describe('Tournament routes', () => {
       (createClient as ReturnType<typeof vi.fn>).mockReturnValue({
         ...authMock(organizerId),
         from: vi.fn().mockImplementation((t: string) => {
-          if (t === 'users') return userChain(organizerId);
+          if (t === 'users') return userChain(organizerId, 'organizer');
           if (t === 'events') return eChain;
           return chain();
         }),
@@ -134,6 +134,10 @@ describe('Tournament routes', () => {
           data: { ...draftEvent, created_by_user_id: organizerId, status: 'draft' },
           error: null,
         }),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: { ...draftEvent, created_by_user_id: organizerId, status: 'open' },
+          error: null,
+        }),
         update: vi.fn().mockReturnThis(),
       });
 
@@ -171,10 +175,25 @@ describe('Tournament routes', () => {
           },
           error: null,
         }),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            ...draftEvent,
+            created_by_user_id: organizerId,
+            status: 'in_progress',
+            bracket_type: 'single_elimination',
+          },
+          error: null,
+        }),
         update: vi.fn().mockReturnThis(),
       });
       const pChain = chain({
-        order: vi.fn().mockResolvedValue({ data: [{ user_id: testUserId }], error: null }),
+        order: vi.fn().mockResolvedValue({
+          data: [
+            { user_id: testUserId, status: 'checked_in' },
+            { user_id: testUserId2, status: 'checked_in' },
+          ],
+          error: null,
+        }),
       });
       const iChain = chain({
         single: vi.fn().mockResolvedValue({ data: { id: roundId }, error: null }),
@@ -263,13 +282,13 @@ describe('Tournament routes', () => {
           error: null,
         }),
       });
-      let callCount = 0;
       const mChain = chain({
-        order: vi.fn().mockImplementation(() => {
-          callCount++;
-          const roundId = callCount === 1 ? round1Id : round2Id;
-          return Promise.resolve({ data: [matchForRound(roundId)], error: null });
-        }),
+        order: vi.fn().mockImplementation(() =>
+          Promise.resolve({
+            data: [matchForRound(round1Id), matchForRound(round2Id)],
+            error: null,
+          }),
+        ),
       });
 
       (createClient as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -330,6 +349,24 @@ describe('Tournament routes', () => {
 
       (createClient as ReturnType<typeof vi.fn>).mockReturnValue({
         ...authMock(),
+        rpc: vi.fn().mockResolvedValue({
+          data: {
+            ok: true,
+            participant: {
+              id: '00000000-0000-0000-0000-000000000010',
+              event_id: tournamentId,
+              user_id: testUserId,
+              role: 'participant',
+              status: 'pending',
+              confirmed_at: null,
+              score: null,
+              placement: null,
+              seed: null,
+              created_at: '2026-07-14T00:00:00.000Z',
+            },
+          },
+          error: null,
+        }),
         from: vi.fn().mockImplementation((t: string) => {
           if (t === 'users') return userChain();
           if (t === 'events') return eChain;
@@ -452,6 +489,23 @@ describe('Tournament routes', () => {
             winner_id: null,
             score_player1: null,
             score_player2: null,
+            next_match_id: null,
+            next_match_player_slot: null,
+            scheduled_at: null,
+            created_at: '2026-07-14T00:00:00.000Z',
+            updated_at: '2026-07-14T00:00:00.000Z',
+          }),
+        ),
+        maybeSingle: vi.fn().mockResolvedValue(
+          toMockResponse({
+            id: matchId,
+            round_id: bracketRoundId,
+            player1_id: testUserId,
+            player2_id: testUserId2,
+            status: 'completed',
+            winner_id: testUserId,
+            score_player1: 2,
+            score_player2: 0,
             next_match_id: null,
             next_match_player_slot: null,
             scheduled_at: null,

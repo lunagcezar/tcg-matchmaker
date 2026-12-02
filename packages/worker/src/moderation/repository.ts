@@ -10,12 +10,43 @@ export async function insertReport(
   return { data, error };
 }
 
-export async function findAllReports(supabase: ReturnType<typeof createSecretClient>) {
-  const { data } = await supabase
+export async function findPendingReport(
+  supabase: ReturnType<typeof createSecretClient>,
+  reporterId: string,
+  targetType: string,
+  targetId: string,
+) {
+  const { data, error } = await supabase
+    .from('reports')
+    .select('id')
+    .eq('reporter_id', reporterId)
+    .eq('target_type', targetType)
+    .eq('target_id', targetId)
+    .eq('status', 'pending')
+    .maybeSingle();
+  return { data, error: error?.message ?? null };
+}
+
+export async function targetExists(
+  supabase: ReturnType<typeof createSecretClient>,
+  targetType: 'store' | 'user' | 'event',
+  targetId: string,
+) {
+  const table = targetType === 'store' ? 'game_stores' : targetType === 'user' ? 'users' : 'events';
+  const { data, error } = await supabase.from(table).select('id').eq('id', targetId).maybeSingle();
+  return { exists: Boolean(data), error: error?.message ?? null };
+}
+
+export async function findAllReports(
+  supabase: ReturnType<typeof createSecretClient>,
+  limit: number,
+) {
+  const { data, error } = await supabase
     .from('reports')
     .select('*')
-    .order('created_at', { ascending: false });
-  return data ?? [];
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  return { data: data ?? [], error: error?.message ?? null };
 }
 
 export async function updateReport(
@@ -32,22 +63,14 @@ export async function updateReport(
   return { data, error };
 }
 
-export async function findAllUsers(supabase: ReturnType<typeof createSecretClient>) {
-  const { data } = await supabase
+export async function findAllUsers(supabase: ReturnType<typeof createSecretClient>, limit: number) {
+  const { data, error } = await supabase
     .from('users')
-    .select('id, username, email, role, banned_at, created_at')
+    .select('id, username, email, role, banned_at, suspended_at, created_at')
     .is('deleted_at', null)
-    .order('created_at', { ascending: false });
-  return data ?? [];
-}
-
-export async function softDeleteUser(supabase: ReturnType<typeof createSecretClient>, id: string) {
-  const { error } = await supabase
-    .from('users')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
-    .is('deleted_at', null);
-  return { error };
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  return { data: data ?? [], error: error?.message ?? null };
 }
 
 export async function banUser(supabase: ReturnType<typeof createSecretClient>, id: string) {
@@ -72,14 +95,25 @@ export async function unbanUser(supabase: ReturnType<typeof createSecretClient>,
   return { data, error };
 }
 
+export async function unsuspendUser(supabase: ReturnType<typeof createSecretClient>, id: string) {
+  const { data, error } = await supabase
+    .from('users')
+    .update({ suspended_at: null, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .is('deleted_at', null)
+    .select('id')
+    .single();
+  return { data, error };
+}
+
 export async function findUserById(supabase: ReturnType<typeof createSecretClient>, id: string) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('users')
     .select('id, role')
     .eq('id', id)
     .is('deleted_at', null)
     .single();
-  return data;
+  return { data, error: error?.message ?? null };
 }
 
 export async function promoteUser(supabase: ReturnType<typeof createSecretClient>, id: string) {
@@ -105,14 +139,18 @@ export async function insertAuditLog(
   supabase: ReturnType<typeof createSecretClient>,
   input: Record<string, unknown>,
 ) {
-  await supabase.from('audit_log').insert(input);
+  const { error } = await supabase.from('audit_log').insert(input);
+  return { error };
 }
 
-export async function findRecentAuditLog(supabase: ReturnType<typeof createSecretClient>) {
-  const { data } = await supabase
+export async function findRecentAuditLog(
+  supabase: ReturnType<typeof createSecretClient>,
+  limit: number,
+) {
+  const { data, error } = await supabase
     .from('audit_log')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(100);
-  return data ?? [];
+    .limit(limit);
+  return { data: data ?? [], error: error?.message ?? null };
 }

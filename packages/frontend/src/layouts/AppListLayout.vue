@@ -1,8 +1,8 @@
 <template>
-  <q-page class="q-py-md">
-    <div class="row items-center justify-between q-mb-md flex-wrap">
-      <h5 class="q-my-none col-12 col-sm-auto">{{ title }}</h5>
-      <div class="row q-gutter-sm col-12 col-sm-auto">
+  <q-page>
+    <div class="row items-center justify-between q-mb-md q-col-gutter-sm">
+      <h5 class="q-my-none col-12 col-sm">{{ title }}</h5>
+      <div class="col-12 col-sm-auto row items-center q-gutter-sm justify-end">
         <slot name="actions" />
       </div>
     </div>

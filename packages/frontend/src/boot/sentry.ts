@@ -2,9 +2,10 @@ import * as Sentry from '@sentry/vue';
 import type { Router } from 'vue-router';
 
 import { defineBoot } from '#q-app';
+import { envValue } from '@/lib/env';
 
 export default defineBoot(({ app, router }) => {
-  const dsn = import.meta.env.QCLI_SENTRY_DSN;
+  const dsn = envValue('SENTRY_DSN');
   if (!dsn) {
     return;
   }

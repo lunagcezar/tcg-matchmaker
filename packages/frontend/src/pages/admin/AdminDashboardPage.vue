@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-py-md">
+  <q-page>
     <h5>{{ $t('admin.dashboard') }}</h5>
     <div class="admin-dashboard-grid">
       <router-link v-for="card in cards" :key="card.to" :to="card.to" class="admin-dashboard__link">
@@ -19,25 +19,25 @@ const { t } = useI18n();
 const cards = [
   {
     title: t('admin.manageTcgs'),
-    desc: 'Manage Trading Card Games',
+    desc: t('admin.cards.tcgsDesc'),
     icon: 'category',
     to: '/admin/tcgs',
   },
   {
     title: t('admin.manageUsers'),
-    desc: 'Manage user accounts',
+    desc: t('admin.cards.usersDesc'),
     icon: 'people',
     to: '/admin/users',
   },
   {
     title: t('admin.reports'),
-    desc: 'Moderate reported content',
+    desc: t('admin.cards.reportsDesc'),
     icon: 'flag',
     to: '/admin/reports',
   },
   {
     title: t('admin.auditLog'),
-    desc: 'Review moderation actions',
+    desc: t('admin.cards.auditDesc'),
     icon: 'history',
     to: '/admin/audit',
   },

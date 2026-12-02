@@ -70,6 +70,7 @@ describe('Auth routes', () => {
         single: vi.fn().mockResolvedValue({
           data: {
             id: testUserId,
+            email: 'test@test.com',
             username: 'testuser',
             role: 'player',
             avatar_path: null,

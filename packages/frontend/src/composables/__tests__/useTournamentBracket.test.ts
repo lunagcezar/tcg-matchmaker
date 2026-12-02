@@ -4,9 +4,9 @@ import { useTournamentBracket } from '../useTournamentBracket';
 
 vi.stubGlobal('fetch', vi.fn());
 
-function mockBracket(matches: unknown[] | null) {
+function mockBracket(matches: unknown[] | null, rounds: unknown[] = []) {
   (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-    json: vi.fn().mockResolvedValue({ data: { matches }, error: null, meta: null }),
+    json: vi.fn().mockResolvedValue({ data: { matches, rounds }, error: null, meta: null }),
   });
 }
 
@@ -17,18 +17,21 @@ describe('useTournamentBracket', () => {
   });
 
   it('maps bracket matches to the normalized shape', async () => {
-    mockBracket([
-      {
-        id: 'm1',
-        round_number: 1,
-        player1_id: 'player-aaa',
-        player2_id: 'player-bbb',
-        winner_id: 'player-aaa',
-        status: 'completed',
-        score_player1: 2,
-        score_player2: 1,
-      },
-    ]);
+    mockBracket(
+      [
+        {
+          id: 'm1',
+          round_id: 'r1',
+          player1_id: 'player-aaa',
+          player2_id: 'player-bbb',
+          winner_id: 'player-aaa',
+          status: 'completed',
+          score_player1: 2,
+          score_player2: 1,
+        },
+      ],
+      [{ id: 'r1', round_number: 1 }],
+    );
     const { matches, loadBracket } = useTournamentBracket('t1');
 
     await loadBracket();
@@ -49,6 +52,24 @@ describe('useTournamentBracket', () => {
       expect.stringContaining('/api/tournaments/t1/bracket'),
       expect.anything(),
     );
+  });
+
+  it('places matches in their real round using the rounds list', async () => {
+    mockBracket(
+      [
+        { id: 'm1', round_id: 'r1', player1_id: 'a', player2_id: 'b' },
+        { id: 'm2', round_id: 'r2', player1_id: 'c', player2_id: 'd' },
+      ],
+      [
+        { id: 'r1', round_number: 1 },
+        { id: 'r2', round_number: 2 },
+      ],
+    );
+    const { matches, loadBracket } = useTournamentBracket('t1');
+
+    await loadBracket();
+
+    expect(matches.value.map((m) => m.round)).toEqual([1, 2]);
   });
 
   it('defaults round to 1 and tolerates missing scores', async () => {

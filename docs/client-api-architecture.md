@@ -181,54 +181,61 @@ Do not call `new Date().toLocaleDateString()` or `toLocaleTimeString()` directly
 
 ## Path Reference
 
-| Method | Path                                | Function Call                                               |
-| ------ | ----------------------------------- | ----------------------------------------------------------- |
-| GET    | `/api/events`                       | `apiGet('/api/events')`                                     |
-| GET    | `/api/events/:id`                   | `apiGet(\`/api/events/${id}\`)`                             |
-| POST   | `/api/events`                       | `apiPost('/api/events', data)`                              |
-| POST   | `/api/events/:id/join`              | `apiPost(\`/api/events/${id}/join\`)`                       |
-| POST   | `/api/events/:id/confirm`           | `apiPost(\`/api/events/${id}/confirm\`)`                    |
-| POST   | `/api/events/:id/decline`           | `apiPost(\`/api/events/${id}/decline\`)`                    |
-| GET    | `/api/events/:id/participants`      | `apiGet(\`/api/events/${id}/participants\`)`                |
-| GET    | `/api/stores`                       | `apiGet('/api/stores')`                                     |
-| GET    | `/api/stores/:id`                   | `apiGet(\`/api/stores/${id}\`)`                             |
-| POST   | `/api/stores`                       | `apiPost('/api/stores', data)`                              |
-| PATCH  | `/api/stores/:id`                   | `apiPatch(\`/api/stores/${id}\`, data)`                     |
-| DELETE | `/api/stores/:id`                   | `apiDelete(\`/api/stores/${id}\`)`                          |
-| POST   | `/api/stores/:id/verify`            | `apiPost(\`/api/stores/${id}/verify\`)`                     |
-| POST   | `/api/stores/:id/suspend`           | `apiPost(\`/api/stores/${id}/suspend\`, { reason })`        |
-| GET    | `/api/stores/:id/members`           | `apiGet(\`/api/stores/${id}/members\`)`                     |
-| GET    | `/api/tcgs`                         | `apiGet('/api/tcgs')`                                       |
-| POST   | `/api/tcgs`                         | `apiPost('/api/tcgs', data)`                                |
-| DELETE | `/api/tcgs/:id`                     | `apiDelete(\`/api/tcgs/${id}\`)`                            |
-| GET    | `/api/tcgs/:id/formats`             | `apiGet(\`/api/tcgs/${id}/formats\`)`                       |
-| POST   | `/api/tcgs/:id/formats`             | `apiPost(\`/api/tcgs/${id}/formats\`, data)`                |
-| GET    | `/api/tournaments`                  | `apiGet('/api/tournaments')`                                |
-| GET    | `/api/tournaments/:id`              | `apiGet(\`/api/tournaments/${id}\`)`                        |
-| POST   | `/api/tournaments`                  | `apiPost('/api/tournaments', data)`                         |
-| POST   | `/api/tournaments/:id/register`     | `apiPost(\`/api/tournaments/${id}/register\`)`              |
-| POST   | `/api/tournaments/:id/publish`      | `apiPost(\`/api/tournaments/${id}/publish\`)`               |
-| POST   | `/api/tournaments/:id/start`        | `apiPost(\`/api/tournaments/${id}/start\`)`                 |
-| POST   | `/api/tournaments/:id/check-in`     | `apiPost(\`/api/tournaments/${id}/check-in\`, { user_id })` |
-| GET    | `/api/tournaments/:id/bracket`      | `apiGet(\`/api/tournaments/${id}/bracket\`)`                |
-| POST   | `/api/bracket-matches/:id/report`   | `apiPost(\`/api/bracket-matches/${id}/report\`, data)`      |
-| POST   | `/api/bracket-matches/:id/walkover` | `apiPost(\`/api/bracket-matches/${id}/walkover\`, data)`    |
-| GET    | `/api/auth/me`                      | `apiGet('/api/auth/me')`                                    |
-| PATCH  | `/api/auth/profile`                 | `apiPatch('/api/auth/profile', data)`                       |
-| POST   | `/api/auth/suspend`                 | `apiPost('/api/auth/suspend')`                              |
-| POST   | `/api/auth/export`                  | `apiPost('/api/auth/export')`                               |
-| DELETE | `/api/auth/account`                 | `apiDelete('/api/auth/account')`                            |
-| GET    | `/api/auth/onboarding`              | `apiGet('/api/auth/onboarding')`                            |
-| POST   | `/api/auth/onboarding`              | `apiPost('/api/auth/onboarding', data)`                     |
-| GET    | `/api/geocode/search`               | `apiGet(\`/api/geocode/search?q=${q}\`)`                    |
-| GET    | `/api/notifications`                | `apiGet('/api/notifications')`                              |
-| GET    | `/api/notifications/unread-count`   | `apiGet('/api/notifications/unread-count')`                 |
-| PATCH  | `/api/notifications/:id/read`       | `apiPatch(\`/api/notifications/${id}/read\`, {})`           |
-| POST   | `/api/notifications/read-all`       | `apiPost('/api/notifications/read-all')`                    |
-| GET    | `/api/reports`                      | `apiGet('/api/reports')`                                    |
-| PATCH  | `/api/reports/:id`                  | `apiPatch(\`/api/reports/${id}\`, data)`                    |
-| GET    | `/api/admin/audit-log`              | `apiGet('/api/admin/audit-log')`                            |
-| POST   | `/api/admin/users/:id/ban`          | `apiPost(\`/api/admin/users/${id}/ban\`)`                   |
-| POST   | `/api/admin/users/:id/unban`        | `apiPost(\`/api/admin/users/${id}/unban\`)`                 |
-| POST   | `/api/admin/users/:id/promote`      | `apiPost(\`/api/admin/users/${id}/promote\`)`               |
-| POST   | `/api/verify-turnstile`             | `apiPost('/api/verify-turnstile', { token })`               |
+| Method | Path                                 | Function Call                                               |
+| ------ | ------------------------------------ | ----------------------------------------------------------- |
+| GET    | `/api/events`                        | `apiGet('/api/events')`                                     |
+| GET    | `/api/events/:id`                    | `apiGet(\`/api/events/${id}\`)`                             |
+| POST   | `/api/events`                        | `apiPost('/api/events', data)`                              |
+| POST   | `/api/events/:id/join`               | `apiPost(\`/api/events/${id}/join\`)`                       |
+| POST   | `/api/events/:id/confirm`            | `apiPost(\`/api/events/${id}/confirm\`)`                    |
+| POST   | `/api/events/:id/decline`            | `apiPost(\`/api/events/${id}/decline\`)`                    |
+| GET    | `/api/events/:id/participants`       | `apiGet(\`/api/events/${id}/participants\`)`                |
+| GET    | `/api/stores`                        | `apiGet('/api/stores')`                                     |
+| GET    | `/api/stores/:id`                    | `apiGet(\`/api/stores/${id}\`)`                             |
+| POST   | `/api/stores`                        | `apiPost('/api/stores', data)`                              |
+| PATCH  | `/api/stores/:id`                    | `apiPatch(\`/api/stores/${id}\`, data)`                     |
+| DELETE | `/api/stores/:id`                    | `apiDelete(\`/api/stores/${id}\`)`                          |
+| POST   | `/api/stores/:id/verify`             | `apiPost(\`/api/stores/${id}/verify\`)`                     |
+| POST   | `/api/stores/:id/suspend`            | `apiPost(\`/api/stores/${id}/suspend\`, { reason })`        |
+| GET    | `/api/stores/:id/members`            | `apiGet(\`/api/stores/${id}/members\`)`                     |
+| POST   | `/api/stores/:id/members`            | `apiPost(\`/api/stores/${id}/members\`, data)`              |
+| PATCH  | `/api/stores/:id/members/:userId`    | `apiPatch(\`/api/stores/${id}/members/${userId}\`, data)`   |
+| DELETE | `/api/stores/:id/members/:userId`    | `apiDelete(\`/api/stores/${id}/members/${userId}\`)`        |
+| POST   | `/api/stores/:id/transfer-ownership` | `apiPost(\`/api/stores/${id}/transfer-ownership\`, data)`   |
+| GET    | `/api/tcgs`                          | `apiGet('/api/tcgs')`                                       |
+| POST   | `/api/tcgs`                          | `apiPost('/api/tcgs', data)`                                |
+| DELETE | `/api/tcgs/:id`                      | `apiDelete(\`/api/tcgs/${id}\`)`                            |
+| GET    | `/api/tcgs/:id/formats`              | `apiGet(\`/api/tcgs/${id}/formats\`)`                       |
+| POST   | `/api/tcgs/:id/formats`              | `apiPost(\`/api/tcgs/${id}/formats\`, data)`                |
+| GET    | `/api/tournaments`                   | `apiGet('/api/tournaments')`                                |
+| GET    | `/api/tournaments/:id`               | `apiGet(\`/api/tournaments/${id}\`)`                        |
+| POST   | `/api/tournaments`                   | `apiPost('/api/tournaments', data)`                         |
+| POST   | `/api/tournaments/:id/register`      | `apiPost(\`/api/tournaments/${id}/register\`)`              |
+| POST   | `/api/tournaments/:id/publish`       | `apiPost(\`/api/tournaments/${id}/publish\`)`               |
+| POST   | `/api/tournaments/:id/start`         | `apiPost(\`/api/tournaments/${id}/start\`)`                 |
+| POST   | `/api/tournaments/:id/check-in`      | `apiPost(\`/api/tournaments/${id}/check-in\`, { user_id })` |
+| GET    | `/api/tournaments/:id/bracket`       | `apiGet(\`/api/tournaments/${id}/bracket\`)`                |
+| POST   | `/api/bracket-matches/:id/report`    | `apiPost(\`/api/bracket-matches/${id}/report\`, data)`      |
+| POST   | `/api/bracket-matches/:id/walkover`  | `apiPost(\`/api/bracket-matches/${id}/walkover\`, data)`    |
+| GET    | `/api/auth/me`                       | `apiGet('/api/auth/me')`                                    |
+| POST   | `/api/auth/signup`                   | `apiPost('/api/auth/signup', data)`                         |
+| POST   | `/api/auth/login`                    | `apiPost('/api/auth/login', data)`                          |
+| PATCH  | `/api/auth/profile`                  | `apiPatch('/api/auth/profile', data)`                       |
+| POST   | `/api/auth/suspend`                  | `apiPost('/api/auth/suspend')`                              |
+| POST   | `/api/auth/export`                   | `apiPost('/api/auth/export')`                               |
+| DELETE | `/api/auth/account`                  | `apiDelete('/api/auth/account')`                            |
+| GET    | `/api/auth/onboarding`               | `apiGet('/api/auth/onboarding')`                            |
+| POST   | `/api/auth/onboarding`               | `apiPost('/api/auth/onboarding', data)`                     |
+| GET    | `/api/geocode/search`                | `apiGet(\`/api/geocode/search?q=${q}\`)`                    |
+| GET    | `/api/notifications`                 | `apiGet('/api/notifications')`                              |
+| GET    | `/api/notifications/unread-count`    | `apiGet('/api/notifications/unread-count')`                 |
+| PATCH  | `/api/notifications/:id/read`        | `apiPatch(\`/api/notifications/${id}/read\`, {})`           |
+| POST   | `/api/notifications/read-all`        | `apiPost('/api/notifications/read-all')`                    |
+| GET    | `/api/reports`                       | `apiGet('/api/reports')`                                    |
+| PATCH  | `/api/reports/:id`                   | `apiPatch(\`/api/reports/${id}\`, data)`                    |
+| GET    | `/api/admin/audit-log`               | `apiGet('/api/admin/audit-log')`                            |
+| POST   | `/api/admin/users/:id/ban`           | `apiPost(\`/api/admin/users/${id}/ban\`)`                   |
+| POST   | `/api/admin/users/:id/unban`         | `apiPost(\`/api/admin/users/${id}/unban\`)`                 |
+| POST   | `/api/admin/users/:id/unsuspend`     | `apiPost(\`/api/admin/users/${id}/unsuspend\`)`             |
+| POST   | `/api/admin/users/:id/promote`       | `apiPost(\`/api/admin/users/${id}/promote\`)`               |
+| POST   | `/api/verify-turnstile`              | `apiPost('/api/verify-turnstile', { token })`               |

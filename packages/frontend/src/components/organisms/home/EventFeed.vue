@@ -77,10 +77,33 @@ function onLoad(_index: number, done: (stop?: boolean) => void) {
 .event-feed__name {
   font-weight: 600;
   font-size: 0.875rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .event-feed__time {
   font-size: 0.75rem;
   color: var(--muted-foreground);
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.event-feed__row > .q-badge {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 599px) {
+  .event-feed__row {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  .event-feed__time {
+    width: 100%;
+    white-space: normal;
+  }
 }
 </style>

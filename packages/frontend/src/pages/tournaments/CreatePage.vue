@@ -47,6 +47,7 @@
         emit-value
         map-options
       />
+      <div class="text-caption text-grey q-mt-none">{{ $t('tournament.supportedFormats') }}</div>
       <q-select
         v-model="form.best_of"
         :options="bestOfOptions"

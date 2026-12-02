@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page>
     <AdminPageHeader :title="store?.name || $t('admin.manageStores')" back-to="/admin/stores" />
 
     <div v-if="loading" class="text-center q-py-xl"><q-spinner size="lg" /></div>
@@ -33,13 +33,13 @@
             />
             <q-input v-model="editForm.address" :label="$t('store.address')" outlined dense />
             <div class="row q-col-gutter-sm">
-              <div class="col-4">
+              <div class="col-12 col-sm-4">
                 <q-input v-model="editForm.city" :label="$t('store.city')" outlined dense />
               </div>
-              <div class="col-4">
+              <div class="col-12 col-sm-4">
                 <q-input v-model="editForm.state" :label="$t('store.state')" outlined dense />
               </div>
-              <div class="col-4">
+              <div class="col-12 col-sm-4">
                 <q-input v-model="editForm.phone" :label="$t('store.phone')" outlined dense />
               </div>
             </div>

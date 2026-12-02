@@ -127,6 +127,8 @@ describe('Store routes', () => {
         ...authMock(testUserId2),
         from: vi.fn().mockImplementation((t: string) => {
           if (t === 'users') return userChain(testUserId2);
+          if (t === 'game_stores')
+            return chain({ single: vi.fn().mockResolvedValue({ data: storeData, error: null }) });
           if (t === 'store_memberships') return mChain;
           return chain();
         }),

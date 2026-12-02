@@ -3,7 +3,7 @@ import type { Role } from '@tcg/shared';
 import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 
-import { apiGet } from '@/composables/useApi';
+import { apiGet, apiPost } from '@/composables/useApi';
 import { supabase } from '@/lib/supabase';
 
 const REMEMBER_ME_KEY = 'tcg_remember_me';
@@ -15,6 +15,14 @@ export type UserProfile = {
   role: Role;
   avatar_path: string | null;
   created_at: string;
+};
+
+export type SignupPayload = {
+  email: string;
+  password: string;
+  username: string;
+  accepted_privacy: boolean;
+  turnstile_token?: string;
 };
 
 export const useAuthStore = defineStore('auth', () => {
@@ -37,8 +45,8 @@ export const useAuthStore = defineStore('auth', () => {
         return;
       }
       user.value = data.session.user;
-      await fetchProfile();
-      if (!profile.value) {
+      const profileResult = await fetchProfile();
+      if (!profileResult.data) {
         await supabase.auth.signOut();
         user.value = null;
       }
@@ -55,42 +63,79 @@ export const useAuthStore = defineStore('auth', () => {
         data: UserProfile | null;
         error: string | null;
       };
-      profile.value = json.data ?? null;
+      if (json.error || !json.data) {
+        profile.value = null;
+        return { data: null, error: json.error ?? 'Profile not found' };
+      }
+      profile.value = json.data;
       return json;
-    } catch {
+    } catch (error) {
       profile.value = null;
-      return { data: null, error: null };
+      return {
+        data: null,
+        error: error instanceof Error ? error.message : 'Failed to load profile',
+      };
     }
   }
 
-  async function signUp(email: string, password: string) {
+  /**
+   * Signup is handled by the worker so that the Auth user, the public profile
+   * and the consent record are created (or compensated) together.
+   */
+  async function signUp(payload: SignupPayload) {
     if (!supabase) throw new Error('Supabase not configured');
     loading.value = true;
     try {
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      return data;
+      const body = (await apiPost('/api/auth/signup', payload)) as {
+        data: { id: string; username: string } | null;
+        error: string | null;
+      };
+      if (body.error || !body.data) throw new Error(body.error ?? 'Failed to sign up');
+      return body.data;
     } finally {
       loading.value = false;
     }
   }
 
-  async function signIn(email: string, password: string, rememberMe = true) {
+  async function signIn(identifier: string, password: string, rememberMe = true) {
     if (!supabase) throw new Error('Supabase not configured');
     loading.value = true;
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
+      let sessionUser: User | null = null;
+
+      if (identifier.includes('@')) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: identifier,
+          password,
+        });
+        if (error) throw error;
+        sessionUser = data.user;
+      } else {
+        const body = (await apiPost('/api/auth/login', { identifier, password })) as {
+          data: { access_token: string; refresh_token: string } | null;
+          error: string | null;
+        };
+        if (body.error || !body.data) throw new Error(body.error ?? 'Invalid credentials');
+
+        const { data, error } = await supabase.auth.setSession({
+          access_token: body.data.access_token,
+          refresh_token: body.data.refresh_token,
+        });
+        if (error) throw error;
+        sessionUser = data.user;
+      }
+
       localStorage.setItem(REMEMBER_ME_KEY, rememberMe ? 'true' : 'false');
-      user.value = data.user;
+      user.value = sessionUser;
+
       const profileResult = await fetchProfile();
-      if (profileResult.error) {
+      if (profileResult.error || !profileResult.data) {
         await supabase.auth.signOut();
         user.value = null;
         profile.value = null;
-        throw new Error(profileResult.error);
+        throw new Error(profileResult.error ?? 'Profile not found');
       }
-      return data;
+      return { user: sessionUser };
     } finally {
       loading.value = false;
     }
@@ -107,15 +152,6 @@ export const useAuthStore = defineStore('auth', () => {
     await supabase.auth.signOut();
     user.value = null;
     profile.value = null;
-  }
-
-  async function resolveIdentifier(identifier: string): Promise<string> {
-    const isEmail = identifier.includes('@');
-    if (isEmail) return identifier;
-    const res = await apiGet(`/api/auth/resolve/${encodeURIComponent(identifier)}`);
-    const data = res.data as { email: string } | null;
-    if (!data || !data.email) throw new Error('User not found');
-    return data.email;
   }
 
   async function updatePassword(newPassword: string): Promise<{ error?: string }> {
@@ -159,7 +195,6 @@ export const useAuthStore = defineStore('auth', () => {
     signIn,
     handleRejectedSession,
     signOut,
-    resolveIdentifier,
     updatePassword,
     checkOnboarding,
   };

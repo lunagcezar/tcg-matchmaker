@@ -6,6 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Spec: `spec/spec-082-audit-remediation-p0-security.md`; applied the P0 security/business-rule findings plus the structural UI fixes.
+  - **Auth**: signup moved to `POST /api/auth/signup` (Auth user + `public.users` + consent, compensating on failure); login by username moved to `POST /api/auth/login` (no more public email reveal via `/api/auth/resolve/:identifier`); Turnstile is verified server-side and fails closed outside local development; `fetchProfile` no longer hides failures.
+  - **Admin**: bootstrap is claimed atomically through `platform_settings` and fails closed on database errors; the last admin cannot be deleted (self or admin route); admin deletion now anonymizes the profile and deletes the Auth identity.
+  - **Authorization**: event organizers are resolved server-side (personal = authenticated user, store = active store + owner/manager); `POST /api/events` rejects `type = tournament`; tournament routes are scoped to `type = tournament`; tournament creation requires organizer/admin or an authorized store; store membership follows the documented owner/manager/staff matrix and gains ownership transfer.
+  - **Sessions**: suspended accounts and `locked_until` are now enforced by `authMiddleware`.
+  - **Participation**: capacity + uniqueness are reserved by the `reserve_event_participant` SQL function; declined participants can re-join; capacity counts only occupying statuses; match status follows confirmations.
+  - **Tournaments**: Single Elimination rewritten as a pure builder (correct next-match links, byes auto-advanced); Double Elimination, Swiss and Pool Play are blocked at start until implemented; start is conditional/idempotent, requires 2 checked-in players and one round per number; match results validate the winner/score and propagate write errors; the final updates placements and completes the event.
+  - **Abuse/observability**: rate limiting fails closed without KV; CORS supports `*.pages.dev` and `CORS_ORIGINS`; log sanitization is recursive and the log level comes from `LOG_LEVEL`.
+  - **Data/interface**: cursor validation (events/stores), draft/cancelled hidden from public listings, suspended store details hidden, geocoding schema keeps `address` and validates coordinates, new indexes + RLS policy for notifications, N+1 bracket reads removed.
+  - **Frontend**: Leaflet popups use DOM text (no stored XSS) and regain controls/resize handling; app shell uses a fluid max-width container; store list is a real Quasar grid; page padding, dark-mode unread notifications, avatar shape, typography, responsive form columns, admin header/table and event-row truncation fixed; `VITE_*`/`QCLI_*` variables both resolve; admin strings moved to i18n.
+  - **Docs/tests**: regression tests for suspended/locked sessions, organizer authorization, capacity reservation, tournament start guards, match result integrity, bracket invariants and store member matrix; README commands and API path table updated.
+
 - Spec: `spec/spec-081-future-event-scheduling-window.md`; events can only be scheduled in the future and within 1 year.
   - Shared `MAX_EVENT_HORIZON_MS` in `@tcg/shared`; `CreateEventSchema` (`superRefine`) rejects `scheduled_at` in the past or beyond the horizon (covers matches, tournaments, and trading sessions).
   - Worker `updateEventById` applies the same checks on reschedule; the PATCH route now maps validation errors to 400 (only `'Event not found'` stays 404).

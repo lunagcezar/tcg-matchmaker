@@ -19,7 +19,7 @@
         v-for="n in notifications"
         :key="n.id"
         clickable
-        :class="{ 'bg-grey-1': !n.read_at }"
+        :class="{ 'notification-item--unread': !n.read_at }"
         @click="handleClick(n)"
       >
         <q-item-section avatar>
@@ -47,6 +47,7 @@
             round
             icon="done"
             size="sm"
+            :aria-label="$t('notifications.markAllRead')"
             @click.stop="markAsRead(n.id)"
           />
         </q-item-section>

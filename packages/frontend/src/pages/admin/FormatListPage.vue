@@ -1,16 +1,16 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page>
     <AdminPageHeader
       :title="$t('admin.newFormat')"
       back-to="/admin/tcgs"
-      action-label="New Format"
+      :action-label="$t('admin.newFormat')"
       @action="showDialog = true"
     />
     <AdminTable :rows="formats" :columns="columns" :loading="loading" />
     <AdminFormDialog
       v-model="showDialog"
       :title="$t('admin.newFormat')"
-      submit-label="Create"
+      :submit-label="$t('common.create')"
       :saving="saving"
       @submit="createFormat"
     >

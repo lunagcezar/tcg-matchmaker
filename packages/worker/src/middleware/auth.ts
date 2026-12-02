@@ -2,7 +2,7 @@ import type { Role } from '@tcg/shared';
 import type { Context, Next } from 'hono';
 
 import { createAuthClient } from '../db/client.js';
-import { unauthorized, notFound, forbidden } from '../lib/responses.js';
+import { forbidden, notFound, unauthorized } from '../lib/responses.js';
 
 export type AuthUser = {
   id: string;
@@ -15,7 +15,9 @@ type ResolveResult =
   | { status: 'ok'; user: AuthUser }
   | { status: 'unauthorized' }
   | { status: 'deleted' }
-  | { status: 'banned' };
+  | { status: 'banned' }
+  | { status: 'suspended' }
+  | { status: 'locked' };
 
 async function resolveUser(c: Context): Promise<ResolveResult> {
   const authHeader = c.req.header('Authorization');
@@ -34,7 +36,7 @@ async function resolveUser(c: Context): Promise<ResolveResult> {
 
   const { data: userRecord, error: dbError } = await dbClient
     .from('users')
-    .select('id, email, username, role, banned_at, deleted_at')
+    .select('id, email, username, role, banned_at, suspended_at, locked_until, deleted_at')
     .eq('id', authData.user.id)
     .single();
 
@@ -48,6 +50,14 @@ async function resolveUser(c: Context): Promise<ResolveResult> {
 
   if (userRecord.banned_at) {
     return { status: 'banned' };
+  }
+
+  if (userRecord.suspended_at) {
+    return { status: 'suspended' };
+  }
+
+  if (userRecord.locked_until && new Date(userRecord.locked_until).getTime() > Date.now()) {
+    return { status: 'locked' };
   }
 
   return {
@@ -73,6 +83,12 @@ export async function authMiddleware(c: Context, next: Next) {
   }
   if (result.status === 'banned') {
     return forbidden(c, 'Account is banned');
+  }
+  if (result.status === 'suspended') {
+    return forbidden(c, 'Account is suspended');
+  }
+  if (result.status === 'locked') {
+    return forbidden(c, 'Account is temporarily locked');
   }
   return unauthorized(c);
 }

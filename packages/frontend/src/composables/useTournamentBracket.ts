@@ -29,9 +29,17 @@ export function useTournamentBracket(tournamentId: string): BracketState {
       const j = await apiGet(`/api/tournaments/${tournamentId}/bracket`);
       const bracketData = j.data as Record<string, unknown> | null;
       const raw = (bracketData?.matches ?? []) as Record<string, unknown>[];
+      const rounds = (bracketData?.rounds ?? []) as Record<string, unknown>[];
+
+      // Matches reference their round by id; the round number lives on the round.
+      const roundNumbers = new Map<string, number>();
+      for (const round of rounds) {
+        roundNumbers.set(round.id as string, (round.round_number as number) ?? 1);
+      }
+
       matches.value = raw.map((m) => ({
         id: m.id as string,
-        round: (m.round_number as number) || 1,
+        round: roundNumbers.get(m.round_id as string) ?? 1,
         player1: (m.player1_id as string | null) ?? null,
         player2: (m.player2_id as string | null) ?? null,
         winner: (m.winner_id as string | null) ?? null,

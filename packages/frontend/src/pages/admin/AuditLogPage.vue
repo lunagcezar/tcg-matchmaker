@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page>
     <AdminPageHeader :title="$t('admin.auditLog')" />
     <AdminTable :rows="entries" :columns="columns" :loading="loading">
       <template #body-cell-action="{ row }">

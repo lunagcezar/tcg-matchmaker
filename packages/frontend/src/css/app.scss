@@ -50,14 +50,42 @@
 }
 
 html {
-  font-family: 'Bitter Variable', serif;
+  font-family:
+    'Roboto',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
 }
 
 body {
-  font-family: 'Bitter Variable', serif;
-  font-weight: 500;
+  font-family:
+    'Roboto',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-weight: 400;
   background-color: var(--background);
   color: var(--foreground);
+}
+
+// Brand typeface for headings only; dense interface text stays sans-serif.
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.text-h1,
+.text-h2,
+.text-h3,
+.text-h4,
+.text-h5,
+.text-h6 {
+  font-family: 'Bitter Variable', serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 code,
@@ -219,62 +247,32 @@ pre,
 .app-shell {
   display: flex;
   align-items: flex-start;
-  width: 100%;
-  max-width: 100%;
+  width: min(calc(100% - 2rem), 90rem);
+  max-width: 90rem;
   margin: 0 auto;
 }
 
 @media (min-width: 1024px) {
   .app-shell {
-    width: 75%;
-  }
-}
-
-@media (min-width: 1280px) {
-  .app-shell {
-    width: 66.6667%;
-  }
-}
-
-@media (min-width: 1536px) {
-  .app-shell {
-    width: 57.1429%;
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
   }
 }
 
 .app-navbar {
   position: fixed;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
   z-index: 1000;
   height: 3rem;
+  width: min(calc(100% - 2rem), 90rem);
   background-color: color-mix(in oklch, var(--background) 80%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
-}
-
-@media (min-width: 1024px) {
-  .app-navbar {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    width: 75%;
-    border-left: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-  }
-}
-
-@media (min-width: 1280px) {
-  .app-navbar {
-    width: 66.6667%;
-  }
-}
-
-@media (min-width: 1536px) {
-  .app-navbar {
-    width: 57.1429%;
-  }
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
 }
 
 .app-navbar__inner {
@@ -314,6 +312,15 @@ pre,
   padding: 1rem 0.5rem;
 }
 
+.app-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
 .app-sidebar__scroll > ul,
 .app-mobile-drawer > ul {
   list-style: none;
@@ -347,7 +354,41 @@ pre,
 
 .app-main .q-page {
   min-height: 100%;
-  padding: 4rem 1rem;
+  padding: 1.5rem 1rem 3rem;
+}
+
+/* Full-bleed layout: the map/list page manages its own spacing. */
+.app-main .q-page.map-list-layout {
+  padding: 0;
+}
+
+:where(a, button, .q-btn, .q-item, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.notification-item--unread {
+  background-color: var(--muted);
+  color: var(--foreground);
+}
+
+.event-row__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-row__meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+  .event-row__meta {
+    white-space: normal;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -425,8 +466,4 @@ pre,
 
 .q-img__image {
   border-radius: var(--radius-lg);
-}
-
-.q-avatar {
-  border-radius: var(--radius-md);
 }

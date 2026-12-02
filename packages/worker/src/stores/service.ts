@@ -1,8 +1,15 @@
 import {
   CreateStoreSchema,
+  UpdateStoreSchema,
+  AddStoreMemberSchema,
+  TransferStoreOwnershipSchema,
   StoreSchema,
   StoreMembershipSchema,
+  StoreCursorSchema,
   STORE_MEMBERSHIP_ROLES,
+  STORE_ROLE_MANAGER,
+  STORE_ROLE_OWNER,
+  STORE_ROLE_STAFF,
   ROLES,
 } from '@tcg/shared';
 import type { StoreMembershipRole } from '@tcg/shared';
@@ -20,8 +27,11 @@ import {
   findStoreMembers,
   insertStoreMembership,
   deleteStoreMembership,
-  countOwnerMemberships,
+  updateStoreMembershipRole,
+  transferStoreOwnership,
 } from './repository.js';
+
+const MANAGING_ROLES: StoreMembershipRole[] = [STORE_ROLE_OWNER, STORE_ROLE_MANAGER];
 
 function slugify(name: string): string {
   return name
@@ -38,9 +48,15 @@ function encodeCursor(name: string, id: string): string {
     .replace(/=+$/, '');
 }
 
-function decodeCursor(raw: string): { name: string; id: string } {
-  const decoded = atob(raw.replace(/-/g, '+').replace(/_/g, '/'));
-  return JSON.parse(decoded) as { name: string; id: string };
+function decodeCursor(raw: string): { name: string; id: string } | null {
+  try {
+    const normalized = raw.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const parsed = StoreCursorSchema.safeParse(JSON.parse(atob(padded)));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function listStores(
@@ -48,21 +64,38 @@ export async function listStores(
   rawLimit: string | undefined,
   rawCursor: string | undefined,
 ) {
-  const limit = Math.min(Number.parseInt(rawLimit ?? '50', 10), 100);
-  const cursor = rawCursor ? decodeCursor(rawCursor) : null;
+  const parsedLimit = Number.parseInt(rawLimit ?? '50', 10);
+  const limit = Number.isNaN(parsedLimit) ? 50 : Math.min(Math.max(parsedLimit, 1), 100);
+
+  let cursor: { name: string; id: string } | null = null;
+  if (rawCursor) {
+    cursor = decodeCursor(rawCursor);
+    if (!cursor) return { data: null, error: 'Invalid cursor', meta: null };
+  }
 
   const rows = await findStoresPaginated(supabase, { cursor, limit: limit + 1 });
   const hasMore = rows.length > limit;
   if (hasMore) rows.pop();
 
   const last = rows[rows.length - 1] as { name: string; id: string } | undefined;
-  const nextCursor = last ? encodeCursor(last.name, last.id) : null;
+  const nextCursor = hasMore && last ? encodeCursor(last.name, last.id) : null;
 
   return {
     data: rows,
     error: null,
     meta: { next_cursor: nextCursor, has_more: hasMore },
   };
+}
+
+async function viewerRoleFor(
+  supabase: ReturnType<typeof createSecretClient>,
+  id: string,
+  viewer?: AuthUser | null,
+): Promise<string | null> {
+  if (!viewer) return null;
+  if (viewer.role === ROLES[2]) return ROLES[2];
+  const membership = await findStoreMembership(supabase, id, viewer.id);
+  return membership?.role ?? null;
 }
 
 export async function getStore(
@@ -73,14 +106,11 @@ export async function getStore(
   const data = await findStoreById(supabase, id);
   if (!data) return { data: null, error: 'Store not found', meta: null };
 
-  let viewerRole: string | null = null;
-  if (viewer) {
-    if (viewer.role === ROLES[2]) {
-      viewerRole = ROLES[2];
-    } else {
-      const membership = await findStoreMembership(supabase, id, viewer.id);
-      viewerRole = membership?.role ?? null;
-    }
+  const viewerRole = await viewerRoleFor(supabase, id, viewer);
+
+  // Suspended stores stay hidden from the public detail endpoint.
+  if (data.status === 'suspended' && viewer?.role !== ROLES[2] && viewerRole === null) {
+    return { data: null, error: 'Store not found', meta: null };
   }
 
   return {
@@ -106,50 +136,60 @@ export async function createStore(
     created_by_user_id: userId,
   });
 
-  if (insertError) return { data: null, error: insertError.message, meta: null };
+  if (insertError || !store) {
+    return { data: null, error: insertError?.message ?? 'Failed to create store', meta: null };
+  }
 
   const { error: memberError } = await insertStoreMembership(supabase, {
-    store_id: store!.id,
+    store_id: store.id,
     user_id: userId,
-    role: STORE_MEMBERSHIP_ROLES[0],
+    role: STORE_ROLE_OWNER,
   });
 
   if (memberError) {
-    await supabase.from('game_stores').delete().eq('id', store!.id);
+    await supabase.from('game_stores').delete().eq('id', store.id);
     return { data: null, error: 'Failed to create store membership', meta: null };
   }
 
-  return { data: StoreSchema.parse(store!), error: null, meta: null };
+  return { data: StoreSchema.parse(store), error: null, meta: null };
+}
+
+async function requireManagingRole(
+  supabase: ReturnType<typeof createSecretClient>,
+  user: AuthUser,
+  storeId: string,
+) {
+  if (user.role === ROLES[2]) return { ok: true as const, role: ROLES[2] };
+
+  const store = await findStoreById(supabase, storeId);
+  if (!store) return { ok: false as const, error: 'Store not found' };
+  if (store.status !== 'active') return { ok: false as const, error: 'Store is suspended' };
+
+  const membership = await findStoreMembership(supabase, storeId, user.id);
+  if (!membership || !MANAGING_ROLES.includes(membership.role)) {
+    return { ok: false as const, error: 'Forbidden' };
+  }
+  return { ok: true as const, role: membership.role };
 }
 
 export async function updateStoreById(
   supabase: ReturnType<typeof createSecretClient>,
-  userId: string,
+  user: AuthUser,
   storeId: string,
-  body: Record<string, unknown>,
+  body: unknown,
 ) {
-  const membership = await findStoreMembership(supabase, storeId, userId);
-  if (
-    !membership ||
-    (membership.role !== STORE_MEMBERSHIP_ROLES[0] && membership.role !== STORE_MEMBERSHIP_ROLES[1])
-  ) {
-    return { data: null, error: 'Forbidden', meta: null };
-  }
+  const access = await requireManagingRole(supabase, user, storeId);
+  if (!access.ok) return { data: null, error: access.error, meta: null };
 
-  const allowedFields: Record<string, unknown> = {};
-  if (body.name) allowedFields.name = body.name;
-  if (body.description !== undefined) allowedFields.description = body.description;
-  if (body.address) allowedFields.address = body.address;
-  if (body.phone !== undefined) allowedFields.phone = body.phone;
-  if (body.website !== undefined) allowedFields.website = body.website;
-  if (body.logo_path !== undefined) allowedFields.logo_path = body.logo_path;
+  const parsed = validate(UpdateStoreSchema, body);
+  if (!parsed.success) return { data: null, error: parsed.error, meta: null };
 
   const { data, error } = await updateStore(supabase, storeId, {
-    ...allowedFields,
+    ...(parsed.data as Record<string, unknown>),
     updated_at: new Date().toISOString(),
   });
   if (error || !data) return { data: null, error: 'Store not found', meta: null };
-  return { data: StoreSchema.parse(data!), error: null, meta: null };
+  return { data: StoreSchema.parse(data), error: null, meta: null };
 }
 
 export async function removeStore(supabase: ReturnType<typeof createSecretClient>, id: string) {
@@ -164,7 +204,7 @@ export async function verifyStore(supabase: ReturnType<typeof createSecretClient
     updated_at: new Date().toISOString(),
   });
   if (error || !data) return { data: null, error: 'Store not found', meta: null };
-  return { data: StoreSchema.parse(data!), error: null, meta: null };
+  return { data: StoreSchema.parse(data), error: null, meta: null };
 }
 
 export async function suspendStore(
@@ -179,7 +219,7 @@ export async function suspendStore(
     updated_at: new Date().toISOString(),
   });
   if (error || !data) return { data: null, error: 'Store not found', meta: null };
-  return { data: StoreSchema.parse(data!), error: null, meta: null };
+  return { data: StoreSchema.parse(data), error: null, meta: null };
 }
 
 export async function getMembers(
@@ -197,49 +237,138 @@ export async function getMembers(
 
 export async function addMember(
   supabase: ReturnType<typeof createSecretClient>,
-  userId: string,
+  user: AuthUser,
   storeId: string,
-  body: { user_id: string; role?: string },
+  body: unknown,
 ) {
-  const membership = await findStoreMembership(supabase, storeId, userId);
-  if (!membership) return { data: null, error: 'Forbidden', meta: null };
+  const access = await requireManagingRole(supabase, user, storeId);
+  if (!access.ok) return { data: null, error: access.error, meta: null };
 
-  const targetRole = (body.role ?? STORE_MEMBERSHIP_ROLES[2]) as StoreMembershipRole;
-  if (
-    membership.role === STORE_MEMBERSHIP_ROLES[1] &&
-    (targetRole === STORE_MEMBERSHIP_ROLES[0] || targetRole === STORE_MEMBERSHIP_ROLES[1])
-  ) {
+  const parsed = validate(AddStoreMemberSchema, body);
+  if (!parsed.success) return { data: null, error: parsed.error, meta: null };
+
+  const targetRole = (parsed.data.role ?? STORE_ROLE_STAFF) as StoreMembershipRole;
+  if (targetRole === STORE_ROLE_OWNER) {
+    return {
+      data: null,
+      error: 'Use the ownership transfer endpoint to assign an owner',
+      meta: null,
+    };
+  }
+
+  // Owner manages managers and staff; manager manages staff only.
+  if (access.role === STORE_ROLE_MANAGER && targetRole !== STORE_ROLE_STAFF) {
     return { data: null, error: 'Forbidden', meta: null };
   }
 
   const { data, error } = await insertStoreMembership(supabase, {
     store_id: storeId,
-    user_id: body.user_id,
+    user_id: parsed.data.user_id,
     role: targetRole,
   });
-  if (error) return { data: null, error: error.message, meta: null };
-  return { data: StoreMembershipSchema.parse(data!), error: null, meta: null };
+  if (error || !data) {
+    return { data: null, error: error?.message ?? 'Failed to add member', meta: null };
+  }
+  return { data: StoreMembershipSchema.parse(data), error: null, meta: null };
 }
 
 export async function removeMember(
   supabase: ReturnType<typeof createSecretClient>,
-  userId: string,
+  user: AuthUser,
   storeId: string,
   memberUserId: string,
 ) {
-  const membership = await findStoreMembership(supabase, storeId, userId);
-  if (!membership || membership.role !== STORE_MEMBERSHIP_ROLES[0]) {
-    return { data: null, error: 'Forbidden', meta: null };
+  const access = await requireManagingRole(supabase, user, storeId);
+  if (!access.ok) return { data: null, error: access.error, meta: null };
+
+  const target = await findStoreMembership(supabase, storeId, memberUserId);
+  if (!target) return { data: null, error: 'Member not found', meta: null };
+
+  if (target.role === STORE_ROLE_OWNER) {
+    return {
+      data: null,
+      error: 'Transfer the ownership before removing the current owner',
+      meta: null,
+    };
   }
 
-  if (memberUserId === userId) {
-    const ownerCount = await countOwnerMemberships(supabase, storeId);
-    if (ownerCount === 1) {
-      return { data: null, error: 'Cannot remove the last owner', meta: null };
-    }
+  // Manager can only remove staff, never another manager.
+  if (access.role === STORE_ROLE_MANAGER && target.role !== STORE_ROLE_STAFF) {
+    return { data: null, error: 'Forbidden', meta: null };
   }
 
   const { error } = await deleteStoreMembership(supabase, storeId, memberUserId);
   if (error) return { data: null, error: error.message, meta: null };
+  return { data: { success: true }, error: null, meta: null };
+}
+
+export async function changeMemberRole(
+  supabase: ReturnType<typeof createSecretClient>,
+  user: AuthUser,
+  storeId: string,
+  memberUserId: string,
+  role: string,
+) {
+  const membership = await findStoreMembership(supabase, storeId, user.id);
+  if (user.role !== ROLES[2] && membership?.role !== STORE_ROLE_OWNER) {
+    return { data: null, error: 'Forbidden', meta: null };
+  }
+  if (role === STORE_ROLE_OWNER) {
+    return {
+      data: null,
+      error: 'Use the ownership transfer endpoint to assign an owner',
+      meta: null,
+    };
+  }
+  if (!(STORE_MEMBERSHIP_ROLES as readonly string[]).includes(role)) {
+    return { data: null, error: 'Invalid role', meta: null };
+  }
+
+  const { data, error } = await updateStoreMembershipRole(supabase, storeId, memberUserId, role);
+  if (error || !data) return { data: null, error: 'Member not found', meta: null };
+  return { data: StoreMembershipSchema.parse(data), error: null, meta: null };
+}
+
+export async function transferOwnership(
+  supabase: ReturnType<typeof createSecretClient>,
+  user: AuthUser,
+  storeId: string,
+  body: unknown,
+) {
+  const parsed = validate(TransferStoreOwnershipSchema, body);
+  if (!parsed.success) return { data: null, error: parsed.error, meta: null };
+
+  if (user.role !== ROLES[2]) {
+    const membership = await findStoreMembership(supabase, storeId, user.id);
+    if (membership?.role !== STORE_ROLE_OWNER) {
+      return { data: null, error: 'Forbidden', meta: null };
+    }
+  }
+
+  if (parsed.data.user_id === user.id) {
+    return { data: null, error: 'You already own this store', meta: null };
+  }
+
+  const target = await findStoreMembership(supabase, storeId, parsed.data.user_id);
+  if (!target) {
+    return {
+      data: null,
+      error: 'Add the user as a member before transferring ownership',
+      meta: null,
+    };
+  }
+
+  const currentOwner = await findStoreMembership(supabase, storeId, user.id);
+  if (!currentOwner) return { data: null, error: 'Current owner not found', meta: null };
+
+  const { data, error } = await transferStoreOwnership(
+    supabase,
+    storeId,
+    user.id,
+    parsed.data.user_id,
+  );
+  if (error) return { data: null, error, meta: null };
+  if (!data?.ok) return { data: null, error: data?.reason ?? 'Transfer failed', meta: null };
+
   return { data: { success: true }, error: null, meta: null };
 }

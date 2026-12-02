@@ -57,6 +57,7 @@ const { t } = useI18n();
 const { formatRelative } = useFormatDate();
 const eventStore = useEventStore();
 const selectedType = ref<string>('');
+const userLocation = ref<{ lat: number; lng: number } | null>(null);
 
 const typeOptions = computed(() => [
   { label: t('event.all'), value: '' },
@@ -67,21 +68,50 @@ const typeOptions = computed(() => [
 
 const filteredEvents = computed(() => {
   const events = eventStore.items;
-  if (!selectedType.value) return events;
-  return events.filter((e) => e.type === selectedType.value);
+  const byType = !selectedType.value
+    ? [...events]
+    : events.filter((e) => e.type === selectedType.value);
+
+  if (!userLocation.value) return byType;
+
+  const origin = userLocation.value;
+  return byType
+    .map((event) => ({
+      event,
+      distance: distanceKm(origin.lat, origin.lng, Number(event.lat), Number(event.lng)),
+    }))
+    .sort((a, b) => a.distance - b.distance)
+    .map((entry) => entry.event);
 });
+
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return Number.POSITIVE_INFINITY;
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
 
 function filterParams(): Record<string, string> | undefined {
   return selectedType.value ? { type: selectedType.value } : undefined;
 }
 
 function geolocate() {
-  if ('geolocation' in navigator) {
-    navigator.geolocation.getCurrentPosition(
-      () => {},
-      () => {},
-    );
-  }
+  if (!('geolocation' in navigator)) return;
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      userLocation.value = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      };
+    },
+    () => {
+      userLocation.value = null;
+    },
+  );
 }
 
 function loadMore(_index: number, done: (stop?: boolean) => void) {

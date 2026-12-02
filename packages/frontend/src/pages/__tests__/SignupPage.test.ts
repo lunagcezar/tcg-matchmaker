@@ -1,6 +1,7 @@
 import { shallowMount } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Component } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createWebHistory } from 'vue-router';
 
@@ -13,26 +14,26 @@ const mockAuthStore = vi.hoisted(() => ({
   checkOnboarding: vi.fn().mockResolvedValue(false),
 }));
 
-const mockNotify = vi.fn();
-
 vi.mock('@/stores/useAuthStore', () => ({
   useAuthStore: vi.fn(() => mockAuthStore),
 }));
 
 vi.mock('@/composables/usePageMeta', () => ({ usePageMeta: vi.fn() }));
-vi.mock('@/composables/useApi', () => ({
-  apiPost: vi.fn().mockResolvedValue({ data: { success: true } }),
-}));
-vi.mock('quasar', () => ({
-  useQuasar: vi.fn(() => ({ notify: mockNotify })),
-}));
 
 const i18n = createI18n({
   legacy: false,
   locale: 'en-US',
   messages: {
     'en-US': {
-      auth: { signUp: 'Sign Up', haveAccount: 'Already have an account?', signIn: 'Sign In' },
+      auth: {
+        signUp: 'Sign Up',
+        haveAccount: 'Already have an account?',
+        signIn: 'Sign In',
+        acceptPrivacy: 'I accept the privacy policy',
+        accountCreated: 'Account created',
+        signupFailed: 'Failed to create account',
+        captchaFailed: 'CAPTCHA verification failed',
+      },
     },
   },
 });
@@ -42,137 +43,112 @@ const router = createRouter({
   routes: [{ path: '/signup', name: 'signup', component: {} as never }],
 });
 
+function mountPage() {
+  return shallowMount(SignupPage, {
+    global: {
+      plugins: [i18n, router, createPinia()],
+      stubs: {
+        AppCard: { template: '<div><slot /></div>' },
+        AuthForm: { template: '<div />' },
+      },
+    },
+  });
+}
+
+type SignupVm = {
+  handleSignup: (data: Record<string, unknown>) => Promise<void>;
+  acceptedPrivacy: boolean;
+  error: string;
+  success: string;
+};
+
+let SignupPage: Component;
+
 describe('SignupPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    SignupPage = (await import('../auth/SignupPage.vue')).default;
   });
 
-  it('renders the signup form', async () => {
-    const SignupPage = (await import('../auth/SignupPage.vue')).default;
-    const wrapper = shallowMount(SignupPage, {
-      global: {
-        plugins: [i18n, router, createPinia()],
-        stubs: {
-          'q-page': { template: '<div><slot /></div>' },
-          AppCard: { template: '<div><slot /></div>' },
-          AuthForm: { template: '<div />' },
-        },
-      },
-    });
-    expect(wrapper.exists()).toBe(true);
+  it('renders the signup form', () => {
+    expect(mountPage().exists()).toBe(true);
   });
 
-  it('calls signUp on registration', async () => {
-    const SignupPage = (await import('../auth/SignupPage.vue')).default;
-    const wrapper = shallowMount(SignupPage, {
-      global: {
-        plugins: [i18n, router, createPinia()],
-        stubs: {
-          'q-page': { template: '<div><slot /></div>' },
-          AppCard: { template: '<div><slot /></div>' },
-          AuthForm: { template: '<div />' },
-        },
-      },
+  it('sends username, consent and the captcha token to the store', async () => {
+    const wrapper = mountPage();
+    const vm = wrapper.vm as unknown as SignupVm;
+    vm.acceptedPrivacy = true;
+
+    await vm.handleSignup({
+      email: 'test@test.com',
+      password: 'password123',
+      username: 'tester',
     });
 
-    const vm = wrapper.vm as unknown as {
-      handleSignup: (data: { email: string; password: string }) => Promise<void>;
-    };
-    await vm.handleSignup({ email: 'test@test.com', password: 'password123' });
-    expect(mockAuthStore.signUp).toHaveBeenCalledWith('test@test.com', 'password123');
-  });
-
-  it('shows notification on successful signup', async () => {
-    const SignupPage = (await import('../auth/SignupPage.vue')).default;
-    const wrapper = shallowMount(SignupPage, {
-      global: {
-        plugins: [i18n, router, createPinia()],
-        stubs: {
-          'q-page': { template: '<div><slot /></div>' },
-          AppCard: { template: '<div><slot /></div>' },
-          AuthForm: { template: '<div />' },
-        },
-      },
-    });
-
-    const vm = wrapper.vm as unknown as {
-      handleSignup: (data: { email: string; password: string }) => Promise<void>;
-    };
-    await vm.handleSignup({ email: 'test@test.com', password: 'password123' });
-    expect(mockNotify).toHaveBeenCalledWith({
-      type: 'positive',
-      message: 'Account created! You can now sign in.',
+    expect(mockAuthStore.signUp).toHaveBeenCalledWith({
+      email: 'test@test.com',
+      password: 'password123',
+      username: 'tester',
+      accepted_privacy: true,
     });
   });
 
-  it('passes fields without displayName to AuthForm', async () => {
-    const SignupPage = (await import('../auth/SignupPage.vue')).default;
-    const wrapper = shallowMount(SignupPage, {
-      global: {
-        plugins: [i18n, router, createPinia()],
-        stubs: {
-          'q-page': { template: '<div><slot /></div>' },
-          AppCard: { template: '<div><slot /></div>' },
-          AuthForm: {
-            template: '<div class="auth-form-stub" />',
-            props: ['fields'],
-          },
-        },
-      },
+  it('blocks signup when the privacy policy was not accepted', async () => {
+    const wrapper = mountPage();
+    const vm = wrapper.vm as unknown as SignupVm;
+
+    await vm.handleSignup({
+      email: 'test@test.com',
+      password: 'password123',
+      username: 'tester',
     });
 
-    const authForm = wrapper.find('.auth-form-stub');
-    expect(authForm.exists()).toBe(true);
+    expect(mockAuthStore.signUp).not.toHaveBeenCalled();
+    expect(vm.error).toBe('I accept the privacy policy');
+  });
+
+  it('shows the success message after signup', async () => {
+    const wrapper = mountPage();
+    const vm = wrapper.vm as unknown as SignupVm;
+    vm.acceptedPrivacy = true;
+
+    await vm.handleSignup({
+      email: 'test@test.com',
+      password: 'password123',
+      username: 'tester',
+    });
+
+    expect(vm.success).toBe('Account created');
   });
 
   it('shows error message when signUp fails', async () => {
     mockAuthStore.signUp.mockRejectedValueOnce(new Error('Email already in use'));
+    const wrapper = mountPage();
+    const vm = wrapper.vm as unknown as SignupVm;
+    vm.acceptedPrivacy = true;
 
-    const SignupPage = (await import('../auth/SignupPage.vue')).default;
-    const wrapper = shallowMount(SignupPage, {
-      global: {
-        plugins: [i18n, router, createPinia()],
-        stubs: {
-          'q-page': { template: '<div><slot /></div>' },
-          AppCard: { template: '<div><slot /></div>' },
-          AuthForm: { template: '<div />' },
-        },
-      },
+    await vm.handleSignup({
+      email: 'test@test.com',
+      password: 'password123',
+      username: 'tester',
     });
 
-    const vm = wrapper.vm as unknown as {
-      handleSignup: (data: { email: string; password: string }) => Promise<void>;
-      error: string;
-    };
-    await vm.handleSignup({ email: 'test@test.com', password: 'password123' });
     expect(vm.error).toBe('Email already in use');
   });
 
-  it('clears error before new submit', async () => {
+  it('clears error before a new submit', async () => {
     mockAuthStore.signUp.mockRejectedValueOnce(new Error('First error'));
     mockAuthStore.signUp.mockResolvedValueOnce({});
 
-    const SignupPage = (await import('../auth/SignupPage.vue')).default;
-    const wrapper = shallowMount(SignupPage, {
-      global: {
-        plugins: [i18n, router, createPinia()],
-        stubs: {
-          'q-page': { template: '<div><slot /></div>' },
-          AppCard: { template: '<div><slot /></div>' },
-          AuthForm: { template: '<div />' },
-        },
-      },
-    });
+    const wrapper = mountPage();
+    const vm = wrapper.vm as unknown as SignupVm;
+    vm.acceptedPrivacy = true;
 
-    const vm = wrapper.vm as unknown as {
-      handleSignup: (data: { email: string; password: string }) => Promise<void>;
-      error: string;
-    };
-    await vm.handleSignup({ email: 'test@test.com', password: 'wrong' });
+    await vm.handleSignup({ email: 'a@b.com', password: 'password1', username: 'tester' });
     expect(vm.error).toBe('First error');
 
-    await vm.handleSignup({ email: 'test@test.com', password: 'correct' });
+    await vm.handleSignup({ email: 'a@b.com', password: 'password1', username: 'tester' });
     expect(vm.error).toBe('');
   });
 });

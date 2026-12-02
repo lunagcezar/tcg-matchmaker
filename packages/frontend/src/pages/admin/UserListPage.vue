@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page>
     <AdminPageHeader :title="$t('admin.manageUsers')" />
     <AdminTable :rows="users" :columns="columns" :loading="loading">
       <template #body-cell-role="{ row }">
@@ -20,6 +20,7 @@
             dense
             icon="block"
             color="negative"
+            :aria-label="$t('admin.ban')"
             @click="openDialog('ban', row)"
           />
           <q-btn
@@ -28,6 +29,7 @@
             dense
             icon="check_circle"
             color="positive"
+            :aria-label="$t('admin.unban')"
             @click="openDialog('unban', row)"
           />
           <q-btn
@@ -36,6 +38,7 @@
             dense
             icon="admin_panel_settings"
             color="warning"
+            :aria-label="$t('admin.promote')"
             @click="openDialog('promote', row)"
           />
         </q-td>

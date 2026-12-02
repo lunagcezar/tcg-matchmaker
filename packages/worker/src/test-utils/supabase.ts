@@ -16,6 +16,8 @@ export function chain(overrides?: Partial<Record<string, ReturnType<typeof vi.fn
     eq: vi.fn(),
     is: vi.fn(),
     neq: vi.fn(),
+    not: vi.fn(),
+    in: vi.fn(),
     gte: vi.fn(),
     lte: vi.fn(),
     or: vi.fn(),
@@ -33,7 +35,18 @@ export function chain(overrides?: Partial<Record<string, ReturnType<typeof vi.fn
       c[key].mockReturnValue(c);
     }
   }
-  return c;
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const builder = Object.assign(c, { rpc }) as unknown as Record<
+    string,
+    ReturnType<typeof vi.fn>
+  > & {
+    then: (resolve: (value: unknown) => void) => Promise<unknown>;
+  };
+  // Allows `await query` without an explicit terminal method, mirroring
+  // PostgREST builders in tests that only assert the response envelope.
+  builder.then = (resolve) =>
+    Promise.resolve({ data: null, error: null, count: undefined }).then(resolve);
+  return builder;
 }
 
 const mockKv: KVNamespace = {
@@ -53,6 +66,7 @@ export const env: Bindings = {
   SENTRY_DSN: '',
   NOMINATIM_USER_AGENT: 'TCG Matchmaker Test',
   GEOCODING_KV: mockKv,
+  RATE_LIMIT_KV: mockKv,
 };
 
 export const testUserId = '00000000-0000-0000-0000-000000000001';
@@ -80,14 +94,14 @@ export function makeUser(
   };
 }
 
-export function userChain(uid: string = testUserId) {
+export function userChain(uid: string = testUserId, role = 'player') {
   return chain({
     single: vi.fn().mockResolvedValue(
       toMockResponse({
         id: uid,
         email: 'a@b.com',
         username: 'u',
-        role: 'player',
+        role,
         banned_at: null,
         deleted_at: null,
       }),

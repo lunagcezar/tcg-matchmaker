@@ -1,20 +1,25 @@
 <template>
-  <MapListLayout :items="stores" :loading="loading" :empty-text="$t('home.noEvents')">
+  <MapListLayout :items="stores" :loading="loading" :empty-text="$t('store.empty')">
     <template #map>
       <EventMap :events="stores as unknown as Record<string, unknown>[]" />
     </template>
     <template #filters>
-      <q-input v-model="search" :label="$t('common.search')" outlined dense class="flex-1" />
+      <q-input v-model="search" :label="$t('common.search')" outlined dense class="ml-search" />
       <q-btn color="primary" icon="add" :label="$t('store.create')" to="/stores/new" />
     </template>
     <template #items>
-      <BaseList :items="stores" :loading="loading" @load-more="loadMore">
+      <BaseList
+        :items="stores"
+        :loading="loading"
+        item-container-class="row q-col-gutter-md"
+        @load-more="loadMore"
+      >
         <template #item="{ item }">
-          <div class="col-12 col-sm-6 col-md-4">
+          <div class="col-12 col-sm-6 col-lg-4">
             <router-link :to="`/stores/${item.id}`" class="store-card row items-center">
-              <div class="row items-center full-width justify-between">
+              <div class="row items-center full-width justify-between no-wrap">
                 <div class="row items-center">
-                  <span class="text-h6">{{ item.name }}</span>
+                  <span class="text-h6 ellipsis">{{ item.name }}</span>
                   <q-icon
                     v-if="item.is_verified"
                     name="check_circle"
@@ -23,7 +28,7 @@
                     class="q-ml-sm"
                   />
                 </div>
-                <div class="text-caption text-grey">{{ item.city }}, {{ item.state }}</div>
+                <div class="text-caption text-grey q-ml-sm">{{ item.city }}, {{ item.state }}</div>
               </div>
             </router-link>
           </div>
@@ -79,7 +84,8 @@ const loading = computed(() => storeStore.loading);
   border-color: var(--primary);
 }
 
-.flex-1 {
-  flex: 1;
+.ml-search {
+  flex: 1 1 12rem;
+  min-width: 12rem;
 }
 </style>

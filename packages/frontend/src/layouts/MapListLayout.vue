@@ -45,6 +45,7 @@ defineExpose({ scrollRef });
   height: 100dvh;
   overflow: hidden;
   gap: 0;
+  padding: 0;
 }
 
 .ml-map-section {
@@ -77,5 +78,34 @@ defineExpose({ scrollRef });
   flex: 1;
   overflow-y: auto;
   min-height: 0;
+}
+
+/* Desktop: map and results side by side instead of stacked. */
+@media (min-width: 1024px) {
+  .map-list-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(22rem, 0.85fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100dvh;
+  }
+
+  .ml-map-section {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    margin: 0.75rem 0 0.75rem 0.75rem;
+  }
+
+  .ml-list-section {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .ml-map-section {
+    flex-basis: 32vh;
+  }
 }
 </style>

@@ -12,29 +12,29 @@
         v-model="form.name"
         :label="$t('store.name')"
         outlined
-        :rules="[(v) => !!v || 'Name is required']"
+        :rules="[(v: string) => !!v || $t('auth.required')]"
       />
       <LocationAutocomplete
         ref="locationRef"
         v-model="form.address"
         :label="$t('store.address')"
-        :rules="[(v) => !!v || 'Address is required']"
+        :rules="[(v: string) => !!v || $t('auth.required')]"
         @select="onLocationSelect"
       />
       <div class="row q-col-gutter-sm">
         <q-input
           v-model="form.city"
-          class="col-6"
+          class="col-12 col-sm-6"
           :label="$t('store.city')"
           outlined
-          :rules="[(v) => !!v || 'City is required']"
+          :rules="[(v: string) => !!v || $t('auth.required')]"
         />
         <q-input
           v-model="form.state"
-          class="col-6"
+          class="col-12 col-sm-6"
           :label="$t('store.state')"
           outlined
-          :rules="[(v) => !!v || 'State is required']"
+          :rules="[(v: string) => !!v || $t('auth.required')]"
         />
       </div>
       <q-input v-model="form.phone" :label="$t('store.phone')" outlined />

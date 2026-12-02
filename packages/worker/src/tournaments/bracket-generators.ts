@@ -1,70 +1,223 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export type PlannedMatch = {
+  id: string;
+  round_number: number;
+  player1_id: string | null;
+  player2_id: string | null;
+  winner_id: string | null;
+  status: 'pending' | 'walkover';
+  next_match_id: string | null;
+  next_match_player_slot: number | null;
+};
+
+export type PlannedRound = {
+  id: string;
+  round_number: number;
+  name: string;
+  matches: PlannedMatch[];
+};
+
+export type IdFactory = () => string;
+
+const defaultIdFactory: IdFactory = () => crypto.randomUUID();
+
+function roundName(round: number, totalRounds: number): string {
+  const fromEnd = totalRounds - round;
+  if (fromEnd === 0) return 'Final';
+  if (fromEnd === 1) return 'Semifinals';
+  if (fromEnd === 2) return 'Quarterfinals';
+  if (fromEnd === 3) return 'Round of 16';
+  if (fromEnd === 4) return 'Round of 32';
+  return `Round ${round}`;
+}
+
+/**
+ * Builds a full single elimination bracket as a pure data structure.
+ *
+ * - The bracket size is the next power of two, so every round-1 match has at
+ *   least one player when byes exist.
+ * - Byes are placed as (player, null) pairs in round 1 and automatically
+ *   advance their player to the next round (status `walkover`).
+ * - Every match except the final points to `nextRound[floor(index / 2)]` and
+ *   the slot is `(index % 2) + 1`.
+ */
+export function buildSingleEliminationBracket(
+  playerIds: string[],
+  idFactory: IdFactory = defaultIdFactory,
+): PlannedRound[] {
+  const n = playerIds.length;
+  if (n < 2) return [];
+
+  const totalRounds = Math.ceil(Math.log2(n));
+  const size = 2 ** totalRounds;
+  const byes = size - n;
+
+  const rounds: PlannedRound[] = [];
+  for (let round = 1; round <= totalRounds; round++) {
+    rounds.push({
+      id: idFactory(),
+      round_number: round,
+      name: roundName(round, totalRounds),
+      matches: [],
+    });
+  }
+
+  const matchCountForRound = (round: number) => size / 2 ** round;
+
+  // Create every match node first so next-match links can be wired.
+  for (let round = 1; round <= totalRounds; round++) {
+    const count = matchCountForRound(round);
+    for (let index = 0; index < count; index++) {
+      rounds[round - 1].matches.push({
+        id: idFactory(),
+        round_number: round,
+        player1_id: null,
+        player2_id: null,
+        winner_id: null,
+        status: 'pending',
+        next_match_id: null,
+        next_match_player_slot: null,
+      });
+    }
+  }
+
+  // Wire each match to the next round: match `i` feeds match `floor(i / 2)`
+  // in the slot `(i % 2) + 1`.
+  for (let round = 1; round < totalRounds; round++) {
+    const current = rounds[round - 1].matches;
+    const next = rounds[round].matches;
+    current.forEach((match, index) => {
+      match.next_match_id = next[Math.floor(index / 2)]?.id ?? null;
+      match.next_match_player_slot = (index % 2) + 1;
+    });
+  }
+
+  // Seed round 1: byes first, then real pairs.
+  const firstRound = rounds[0].matches;
+  let playerCursor = 0;
+  for (let index = 0; index < firstRound.length; index++) {
+    const match = firstRound[index];
+    if (index < byes) {
+      match.player1_id = playerIds[playerCursor++] ?? null;
+      match.player2_id = null;
+    } else {
+      match.player1_id = playerIds[playerCursor++] ?? null;
+      match.player2_id = playerIds[playerCursor++] ?? null;
+    }
+
+    if (match.player1_id && !match.player2_id) {
+      match.winner_id = match.player1_id;
+      match.status = 'walkover';
+    }
+  }
+
+  // Advance bye winners before later rounds are seeded. Because byes are
+  // distributed one per round-1 match, no later slot is permanently empty.
+  for (let round = 1; round < totalRounds; round++) {
+    for (const match of rounds[round - 1].matches) {
+      if (match.status !== 'walkover' || !match.winner_id || !match.next_match_id) continue;
+      const nextRound = rounds[round];
+      const target = nextRound.matches.find((candidate) => candidate.id === match.next_match_id);
+      if (!target) continue;
+      if (match.next_match_player_slot === 1) target.player1_id = match.winner_id;
+      else target.player2_id = match.winner_id;
+    }
+  }
+
+  return rounds;
+}
+
+/**
+ * Builds a single round-robin schedule using the circle method.
+ * Odd participant counts receive a bye each round (no match is created).
+ */
+export function buildRoundRobinBracket(
+  playerIds: string[],
+  idFactory: IdFactory = defaultIdFactory,
+): PlannedRound[] {
+  const n = playerIds.length;
+  if (n < 2) return [];
+
+  const hasBye = n % 2 !== 0;
+  const slots: Array<string | null> = hasBye ? [...playerIds, null] : [...playerIds];
+  const totalRounds = slots.length - 1;
+  const half = slots.length / 2;
+
+  const rounds: PlannedRound[] = [];
+  for (let round = 1; round <= totalRounds; round++) {
+    const matches: PlannedMatch[] = [];
+    for (let index = 0; index < half; index++) {
+      const player1 = slots[index];
+      const player2 = slots[slots.length - 1 - index];
+      if (!player1 || !player2) continue;
+      matches.push({
+        id: idFactory(),
+        round_number: round,
+        player1_id: player1,
+        player2_id: player2,
+        winner_id: null,
+        status: 'pending',
+        next_match_id: null,
+        next_match_player_slot: null,
+      });
+    }
+    rounds.push({ id: idFactory(), round_number: round, name: `Round ${round}`, matches });
+
+    // Rotate all but the first slot.
+    const fixed = slots[0];
+    const rotating = slots.slice(1);
+    rotating.unshift(rotating.pop() as string | null);
+    slots.splice(0, slots.length, fixed, ...rotating);
+  }
+
+  return rounds;
+}
+
+async function persistBracket(
+  supabase: SupabaseClient,
+  tournamentId: string,
+  rounds: PlannedRound[],
+) {
+  if (rounds.length === 0) return;
+
+  const { error: roundsError } = await supabase.from('bracket_rounds').insert(
+    rounds.map((round) => ({
+      id: round.id,
+      event_id: tournamentId,
+      round_number: round.round_number,
+      name: round.name,
+    })),
+  );
+  if (roundsError) throw new Error(`Failed to create bracket rounds: ${roundsError.message}`);
+
+  // Insert from the last round backwards so `next_match_id` always references
+  // an already existing row (self-referencing foreign key).
+  for (let roundIndex = rounds.length - 1; roundIndex >= 0; roundIndex--) {
+    const round = rounds[roundIndex];
+    if (round.matches.length === 0) continue;
+    const { error } = await supabase.from('bracket_matches').insert(
+      round.matches.map((match) => ({
+        id: match.id,
+        round_id: round.id,
+        player1_id: match.player1_id,
+        player2_id: match.player2_id,
+        winner_id: match.winner_id,
+        status: match.status,
+        next_match_id: match.next_match_id,
+        next_match_player_slot: match.next_match_player_slot,
+      })),
+    );
+    if (error) throw new Error(`Failed to create bracket matches: ${error.message}`);
+  }
+}
+
 export async function generateSingleElimination(
   supabase: SupabaseClient,
   tournamentId: string,
   playerIds: string[],
 ) {
-  const totalRounds = Math.ceil(Math.log2(playerIds.length));
-  const roundNames = ['Finals', 'Semifinals', 'Quarterfinals', 'Round 4', 'Round 5', 'Round 6'];
-
-  const roundRecords: Array<{ id: string; round_number: number; name: string }> = [];
-
-  for (let r = 0; r < totalRounds; r++) {
-    const roundNum = totalRounds - r;
-    const name = roundNames[r] ?? `Round ${roundNum}`;
-    const { data: roundData } = await supabase
-      .from('bracket_rounds')
-      .insert({ event_id: tournamentId, round_number: roundNum, name })
-      .select()
-      .single();
-    if (roundData) roundRecords.push(roundData);
-  }
-
-  roundRecords.reverse();
-
-  let matchCount = Math.pow(2, totalRounds - 1);
-  const matchRecords: Array<{
-    id: string;
-    round_id: string;
-    player1_id: string | null;
-    player2_id: string | null;
-  }> = [];
-
-  for (const round of roundRecords) {
-    for (let m = 0; m < matchCount; m++) {
-      const p1 = round.round_number === 1 ? (playerIds[m * 2] ?? null) : null;
-      const p2 = round.round_number === 1 ? (playerIds[m * 2 + 1] ?? null) : null;
-      const { data: matchData } = await supabase
-        .from('bracket_matches')
-        .insert({
-          round_id: round.id,
-          player1_id: p1,
-          player2_id: p2,
-          status: 'pending',
-        })
-        .select()
-        .single();
-      if (matchData) matchRecords.push(matchData);
-    }
-    matchCount = Math.max(1, Math.floor(matchCount / 2));
-  }
-
-  const nextRoundStart = Math.floor(matchRecords.length / 2);
-  for (let i = 0; i < nextRoundStart; i++) {
-    const match = matchRecords[i];
-    const nextMatchIndex = Math.floor(i / 2) + nextRoundStart;
-    if (nextMatchIndex < matchRecords.length) {
-      const nextMatch = matchRecords[nextMatchIndex];
-      await supabase
-        .from('bracket_matches')
-        .update({
-          next_match_id: nextMatch.id,
-          next_match_player_slot: (i % 2) + 1,
-        })
-        .eq('id', match.id);
-    }
-  }
+  await persistBracket(supabase, tournamentId, buildSingleEliminationBracket(playerIds));
 }
 
 export async function generateRoundRobin(
@@ -72,207 +225,13 @@ export async function generateRoundRobin(
   tournamentId: string,
   playerIds: string[],
 ) {
-  const N = playerIds.length;
-  const roundRecords: Array<{ id: string; round_number: number; name: string }> = [];
-
-  const totalRounds = N % 2 === 0 ? N - 1 : N;
-  const padded = N % 2 === 0 ? playerIds : [...playerIds, 'BYE'];
-  const half = padded.length / 2;
-
-  for (let r = 0; r < totalRounds; r++) {
-    const { data: round } = await supabase
-      .from('bracket_rounds')
-      .insert({
-        event_id: tournamentId,
-        round_number: r + 1,
-        name: `Round ${r + 1}`,
-      })
-      .select()
-      .single();
-    if (round) roundRecords.push(round);
-
-    for (let m = 0; m < half; m++) {
-      const p1 = padded[m];
-      const p2 = padded[padded.length - 1 - m];
-      if (p1 !== 'BYE' && p2 !== 'BYE') {
-        await supabase.from('bracket_matches').insert({
-          round_id: round!.id,
-          player1_id: p1,
-          player2_id: p2,
-          status: 'pending',
-        });
-      }
-    }
-    const last = padded.pop()!;
-    padded.splice(1, 0, last);
-  }
+  await persistBracket(supabase, tournamentId, buildRoundRobinBracket(playerIds));
 }
 
-export async function generateSwiss(
-  supabase: SupabaseClient,
-  tournamentId: string,
-  playerIds: string[],
-) {
-  const numRounds = Math.min(7, Math.ceil(Math.log2(playerIds.length)) + 1);
-  const roundRecords: Array<{ id: string; round_number: number; name: string }> = [];
-
-  for (let r = 0; r < numRounds; r++) {
-    const { data: round } = await supabase
-      .from('bracket_rounds')
-      .insert({
-        event_id: tournamentId,
-        round_number: r + 1,
-        name: `Round ${r + 1}`,
-      })
-      .select()
-      .single();
-    if (round) roundRecords.push(round);
-
-    const shuffled = [...playerIds].sort(() => Math.random() - 0.5);
-    for (let m = 0; m < Math.floor(shuffled.length / 2); m++) {
-      await supabase.from('bracket_matches').insert({
-        round_id: round!.id,
-        player1_id: shuffled[m * 2],
-        player2_id: shuffled[m * 2 + 1],
-        status: 'pending',
-      });
-    }
-  }
-}
-
-export async function generatePoolPlay(
-  supabase: SupabaseClient,
-  tournamentId: string,
-  playerIds: string[],
-) {
-  const poolSize = 4;
-  const pools: string[][] = [];
-  for (let i = 0; i < playerIds.length; i += poolSize) {
-    pools.push(playerIds.slice(i, i + poolSize));
-  }
-
-  for (let pi = 0; pi < pools.length; pi++) {
-    const pool = pools[pi].filter((id) => id !== 'BYE');
-    const { data: round } = await supabase
-      .from('bracket_rounds')
-      .insert({
-        event_id: tournamentId,
-        round_number: pi + 1,
-        name: `Pool ${pi + 1}`,
-      })
-      .select()
-      .single();
-
-    for (let i = 0; i < pool.length; i++) {
-      for (let j = i + 1; j < pool.length; j++) {
-        await supabase.from('bracket_matches').insert({
-          round_id: round!.id,
-          player1_id: pool[i],
-          player2_id: pool[j],
-          status: 'pending',
-        });
-      }
-    }
-  }
-
-  // Generate knockout round for pool winners
-  const topN = Math.min(4, pools.length);
-  const { data: koRound } = await supabase
-    .from('bracket_rounds')
-    .insert({
-      event_id: tournamentId,
-      round_number: pools.length + 1,
-      name: 'Knockout',
-    })
-    .select()
-    .single();
-
-  if (koRound) {
-    for (let k = 0; k < Math.floor(topN / 2); k++) {
-      await supabase.from('bracket_matches').insert({
-        round_id: koRound.id,
-        player1_id: null,
-        player2_id: null,
-        status: 'pending',
-      });
-    }
-  }
-}
-
-export async function generateDoubleElimination(
-  supabase: SupabaseClient,
-  tournamentId: string,
-  playerIds: string[],
-) {
-  const totalRounds = Math.ceil(Math.log2(playerIds.length));
-  const roundRecords: Array<{ id: string; round_number: number; name: string }> = [];
-
-  // Winners bracket
-  for (let r = 0; r < totalRounds; r++) {
-    const name = r === totalRounds - 1 ? 'Winners Final' : `Winners Round ${r + 1}`;
-    const { data: round } = await supabase
-      .from('bracket_rounds')
-      .insert({
-        event_id: tournamentId,
-        round_number: r + 1,
-        name,
-      })
-      .select()
-      .single();
-    if (round) roundRecords.push(round);
-
-    const matchCount = Math.pow(2, totalRounds - r - 1);
-    for (let m = 0; m < matchCount; m++) {
-      const p1 = r === 0 ? (playerIds[m * 2] ?? null) : null;
-      const p2 = r === 0 ? (playerIds[m * 2 + 1] ?? null) : null;
-      await supabase.from('bracket_matches').insert({
-        round_id: round!.id,
-        player1_id: p1,
-        player2_id: p2,
-        status: 'pending',
-      });
-    }
-  }
-
-  // Losers bracket (simplified: single round)
-  const { data: losersRound } = await supabase
-    .from('bracket_rounds')
-    .insert({
-      event_id: tournamentId,
-      round_number: totalRounds + 1,
-      name: 'Losers Bracket',
-    })
-    .select()
-    .single();
-
-  if (losersRound && playerIds.length > 2) {
-    const losers = playerIds.slice(2);
-    for (let i = 0; i < Math.floor(losers.length / 2); i++) {
-      await supabase.from('bracket_matches').insert({
-        round_id: losersRound.id,
-        player1_id: losers[i * 2],
-        player2_id: losers[i * 2 + 1],
-        status: 'pending',
-      });
-    }
-  }
-
-  // Grand Final
-  const { data: finalRound } = await supabase
-    .from('bracket_rounds')
-    .insert({
-      event_id: tournamentId,
-      round_number: totalRounds + 2,
-      name: 'Grand Final',
-    })
-    .select()
-    .single();
-  if (finalRound) {
-    await supabase.from('bracket_matches').insert({
-      round_id: finalRound.id,
-      player1_id: null,
-      player2_id: null,
-      status: 'pending',
-    });
-  }
-}
+/**
+ * Formats kept in the product enum but not yet implemented correctly.
+ * They are blocked at tournament start instead of silently producing an
+ * invalid bracket.
+ */
+export const UNSUPPORTED_BRACKET_MESSAGE =
+  'This bracket format is not available yet. Use single elimination or round robin.';

@@ -26,3 +26,11 @@ export const BracketMatchSchema = z.object({
 
 export type BracketRound = z.infer<typeof BracketRoundSchema>;
 export type BracketMatch = z.infer<typeof BracketMatchSchema>;
+
+export const CheckInSchema = z.object({
+  user_id: z.string().uuid(),
+});
+
+export const MemberRoleUpdateSchema = z.object({
+  role: z.enum(['manager', 'staff']),
+});

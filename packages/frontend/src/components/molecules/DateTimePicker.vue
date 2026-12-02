@@ -1,6 +1,6 @@
 <template>
-  <div class="row">
-    <div class="col-6">
+  <div class="row q-col-gutter-sm">
+    <div class="col-12 col-sm-6">
       <q-input
         v-model="date"
         type="date"
@@ -10,7 +10,7 @@
         class="date-time-picker__date"
       />
     </div>
-    <div class="col-6">
+    <div class="col-12 col-sm-6">
       <q-input
         v-model="time"
         type="time"

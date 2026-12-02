@@ -1,9 +1,14 @@
 import {
   CreateEventSchema,
+  UpdateEventSchema,
+  EventCursorSchema,
   EventSchema,
   EventParticipantSchema,
-  MAX_EVENT_HORIZON_MS,
+  ROLE_ADMIN,
+  STORE_ROLE_MANAGER,
+  STORE_ROLE_OWNER,
 } from '@tcg/shared';
+import type { Role } from '@tcg/shared';
 
 import type { createSecretClient } from '../db/client.js';
 import { validate } from '../lib/validation.js';
@@ -11,19 +16,63 @@ import {
   findEventsPaginated,
   findEventById,
   countEventParticipants,
+  countConfirmedParticipants,
   insertEvent,
   updateEvent,
   findEventOwner,
   findEventParticipants,
   findEventForJoin,
-  findExistingParticipant,
-  insertParticipant,
+  reserveEventParticipant,
   findParticipant,
   updateParticipant,
+  findStoreForOrganizer,
+  findStoreRoleForUser,
 } from './repository.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+const MANAGING_STORE_ROLES = [STORE_ROLE_OWNER, STORE_ROLE_MANAGER];
+
+export type OrganizerResolution =
+  | { organizer_user_id: string; organizer_store_id: null }
+  | { organizer_user_id: null; organizer_store_id: string };
+
+/**
+ * Decides who organizes an event. The client may only request one of its own
+ * stores; it can never assign an event to another user. The database enforces
+ * that exactly one of the two organizer columns is filled.
+ */
+export async function resolveOrganizer(
+  supabase: ReturnType<typeof createSecretClient>,
+  userId: string,
+  organizerStoreId?: string,
+): Promise<{ organizer: OrganizerResolution | null; error: string | null }> {
+  if (!organizerStoreId) {
+    return { organizer: { organizer_user_id: userId, organizer_store_id: null }, error: null };
+  }
+
+  const { data: store, error: storeError } = await findStoreForOrganizer(
+    supabase,
+    organizerStoreId,
+  );
+  if (storeError || !store) return { organizer: null, error: 'Store not found' };
+  if (store.status !== 'active') return { organizer: null, error: 'Store is suspended' };
+
+  const { data: membership, error: membershipError } = await findStoreRoleForUser(
+    supabase,
+    organizerStoreId,
+    userId,
+  );
+  if (membershipError) return { organizer: null, error: 'Failed to verify store membership' };
+  if (!membership || !MANAGING_STORE_ROLES.includes(membership.role)) {
+    return { organizer: null, error: 'You cannot create events for this store' };
+  }
+
+  return {
+    organizer: { organizer_user_id: null, organizer_store_id: organizerStoreId },
+    error: null,
+  };
+}
 
 export async function listEvents(
   supabase: ReturnType<typeof createSecretClient>,
@@ -35,32 +84,33 @@ export async function listEvents(
     tcgId?: string;
   },
 ) {
-  const rawLimit = params.limit;
   let limit = DEFAULT_PAGE_SIZE;
-  if (rawLimit) {
-    const parsed = Number.parseInt(rawLimit, 10);
-    if (!Number.isNaN(parsed)) {
-      limit = Math.min(Math.max(parsed, 1), MAX_PAGE_SIZE);
-    }
+  if (params.limit) {
+    const parsed = Number.parseInt(params.limit, 10);
+    if (!Number.isNaN(parsed)) limit = Math.min(Math.max(parsed, 1), MAX_PAGE_SIZE);
   }
 
   let cursor: { scheduled_at: string; id: string } | null = null;
   if (params.cursor) {
     try {
       const decoded = Buffer.from(params.cursor, 'base64').toString('utf8');
-      cursor = JSON.parse(decoded) as { scheduled_at: string; id: string };
+      const parsed = EventCursorSchema.safeParse(JSON.parse(decoded));
+      if (!parsed.success) return { data: null, error: 'Invalid cursor', meta: null };
+      cursor = parsed.data;
     } catch {
       return { data: null, error: 'Invalid cursor', meta: null };
     }
   }
 
-  const rows = await findEventsPaginated(supabase, {
+  const { data: rows, error } = await findEventsPaginated(supabase, {
     cursor,
     limit: limit + 1,
     type: params.type,
     status: params.status,
     tcgId: params.tcgId,
   });
+
+  if (error) return { data: null, error: 'Failed to load events', meta: null };
 
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
@@ -79,13 +129,25 @@ export async function listEvents(
   };
 }
 
-export async function getEvent(supabase: ReturnType<typeof createSecretClient>, id: string) {
-  const event = await findEventById(supabase, id);
-  if (!event) return { data: null, error: 'Event not found', meta: null };
+export async function getEvent(
+  supabase: ReturnType<typeof createSecretClient>,
+  id: string,
+  viewer?: { id: string; role: Role } | null,
+) {
+  const { data: event, error } = await findEventById(supabase, id);
+  if (error || !event) return { data: null, error: 'Event not found', meta: null };
 
-  const count = await countEventParticipants(supabase, id);
+  const canSeeDraft =
+    event.status !== 'draft' ||
+    viewer?.role === ROLE_ADMIN ||
+    viewer?.id === event.created_by_user_id;
+  if (!canSeeDraft) return { data: null, error: 'Event not found', meta: null };
+
+  const { count, error: countError } = await countEventParticipants(supabase, id);
+  if (countError) return { data: null, error: 'Failed to load event', meta: null };
+
   return {
-    data: { ...EventSchema.parse(event), participant_count: count },
+    data: { ...EventSchema.parse(event), participant_count: count ?? 0 },
     error: null,
     meta: null,
   };
@@ -101,77 +163,84 @@ export async function createEvent(
     return { data: null, error: parsed.error, meta: null };
   }
 
+  if (parsed.data.type === 'tournament') {
+    return {
+      data: null,
+      error: 'Tournaments must be created through /api/tournaments',
+      meta: null,
+    };
+  }
+
+  const { organizer, error: organizerError } = await resolveOrganizer(
+    supabase,
+    userId,
+    parsed.data.organizer_store_id,
+  );
+  if (organizerError || !organizer) {
+    return { data: null, error: organizerError ?? 'Invalid organizer', meta: null };
+  }
+
   const defaultStatus = parsed.data.type === 'trading' ? 'planned' : 'open';
   const { data, error } = await insertEvent(supabase, {
     ...(parsed.data as Record<string, unknown>),
+    ...organizer,
     created_by_user_id: userId,
-    organizer_user_id: parsed.data.organizer_user_id ?? userId,
     status: defaultStatus,
   });
 
-  if (error) return { data: null, error: error.message, meta: null };
-  return { data: EventSchema.parse(data!), error: null, meta: null };
+  if (error || !data) {
+    return { data: null, error: error?.message ?? 'Failed to create event', meta: null };
+  }
+  return { data: EventSchema.parse(data), error: null, meta: null };
 }
 
 export async function updateEventById(
   supabase: ReturnType<typeof createSecretClient>,
   userId: string,
+  userRole: Role,
   eventId: string,
-  body: Record<string, unknown>,
+  body: unknown,
 ) {
-  const existing = await findEventOwner(supabase, eventId);
-  if (!existing) return { data: null, error: 'Event not found', meta: null };
-  if (existing.created_by_user_id !== userId) {
+  const { data: existing, error: existingError } = await findEventOwner(supabase, eventId);
+  if (existingError || !existing) return { data: null, error: 'Event not found', meta: null };
+  if (existing.created_by_user_id !== userId && userRole !== ROLE_ADMIN) {
     return { data: null, error: 'Forbidden', meta: null };
   }
 
-  if (body.scheduled_at !== undefined) {
-    const timestamp = new Date(body.scheduled_at as string).getTime();
-    if (Number.isNaN(timestamp)) {
-      return { data: null, error: 'Invalid scheduled date', meta: null };
-    }
-    if (timestamp <= Date.now()) {
-      return { data: null, error: 'Event date must be in the future', meta: null };
-    }
-    if (timestamp > Date.now() + MAX_EVENT_HORIZON_MS) {
-      return { data: null, error: 'Event date must be within 1 year', meta: null };
-    }
-  }
+  const parsed = validate(UpdateEventSchema, body);
+  if (!parsed.success) return { data: null, error: parsed.error, meta: null };
 
-  const allowed: Record<string, unknown> = {};
-  const fields = [
-    'name',
-    'description',
-    'details',
-    'scheduled_at',
-    'end_at',
-    'max_participants',
-    'lat',
-    'lng',
-    'custom_location_name',
-    'tcg_id',
-    'format_id',
-  ];
-  for (const f of fields) {
-    if (body[f] !== undefined) allowed[f] = body[f];
+  if (parsed.data.max_participants != null) {
+    const { count, error: countError } = await countEventParticipants(supabase, eventId);
+    if (countError) return { data: null, error: 'Failed to load event', meta: null };
+    if ((count ?? 0) > parsed.data.max_participants) {
+      return {
+        data: null,
+        error: `Capacity cannot be lower than the current participant count (${count})`,
+        meta: null,
+      };
+    }
   }
 
   const { data, error } = await updateEvent(supabase, eventId, {
-    ...allowed,
+    ...(parsed.data as Record<string, unknown>),
     updated_at: new Date().toISOString(),
   });
-  if (error) return { data: null, error: error.message, meta: null };
-  return { data: EventSchema.parse(data!), error: null, meta: null };
+  if (error || !data) {
+    return { data: null, error: error?.message ?? 'Failed to update event', meta: null };
+  }
+  return { data: EventSchema.parse(data), error: null, meta: null };
 }
 
 export async function cancelEvent(
   supabase: ReturnType<typeof createSecretClient>,
   userId: string,
+  userRole: Role,
   eventId: string,
 ) {
-  const existing = await findEventOwner(supabase, eventId);
-  if (!existing) return { data: null, error: 'Event not found', meta: null };
-  if (existing.created_by_user_id !== userId) {
+  const { data: existing, error: existingError } = await findEventOwner(supabase, eventId);
+  if (existingError || !existing) return { data: null, error: 'Event not found', meta: null };
+  if (existing.created_by_user_id !== userId && userRole !== ROLE_ADMIN) {
     return { data: null, error: 'Forbidden', meta: null };
   }
 
@@ -187,7 +256,8 @@ export async function listParticipants(
   supabase: ReturnType<typeof createSecretClient>,
   eventId: string,
 ) {
-  const data = await findEventParticipants(supabase, eventId);
+  const { data, error } = await findEventParticipants(supabase, eventId);
+  if (error) return { data: null, error: 'Failed to load participants', meta: null };
   return { data, error: null, meta: null };
 }
 
@@ -196,8 +266,9 @@ export async function joinEvent(
   userId: string,
   eventId: string,
 ) {
-  const event = await findEventForJoin(supabase, eventId);
-  if (!event) return { data: null, error: 'Event not found', meta: null };
+  const { data: event, error: eventError } = await findEventForJoin(supabase, eventId);
+  if (eventError || !event) return { data: null, error: 'Event not found', meta: null };
+
   if (event.type !== 'match' && event.type !== 'trading') {
     return {
       data: null,
@@ -215,24 +286,46 @@ export async function joinEvent(
     return { data: null, error: 'Cannot join your own event', meta: null };
   }
 
-  const existing = await findExistingParticipant(supabase, event.id, userId);
-  if (existing) return { data: null, error: 'Already joined', meta: null };
+  const reservation = await reserveEventParticipant(supabase, event.id, userId, 'opponent');
+  const { data: participant, error } = reservation;
 
-  if (event.max_participants) {
-    const count = await countEventParticipants(supabase, event.id);
-    if (count >= event.max_participants) {
-      return { data: null, error: 'Event is full', meta: null };
-    }
+  if (error) return { data: null, error, meta: null };
+  if (!participant) {
+    const reason = (reservation as { reason?: string }).reason;
+    const message =
+      reason === 'full'
+        ? 'Event is full'
+        : reason === 'already_joined'
+          ? 'Already joined'
+          : 'Failed to join event';
+    return { data: null, error: message, meta: null };
   }
 
-  const { data, error } = await insertParticipant(supabase, {
-    event_id: event.id,
-    user_id: userId,
-    role: 'opponent',
-    status: 'pending',
-  });
-  if (error) return { data: null, error: error.message, meta: null };
-  return { data: EventParticipantSchema.parse(data!), error: null, meta: null };
+  return { data: EventParticipantSchema.parse(participant), error: null, meta: null };
+}
+
+async function syncMatchStatus(
+  supabase: ReturnType<typeof createSecretClient>,
+  eventId: string,
+  eventType: string,
+  currentStatus: string,
+) {
+  if (eventType !== 'match') return;
+
+  const { count } = await countConfirmedParticipants(supabase, eventId);
+  if (count == null) return;
+
+  if (count >= 2 && currentStatus === 'open') {
+    await updateEvent(supabase, eventId, {
+      status: 'confirmed',
+      updated_at: new Date().toISOString(),
+    });
+  } else if (count < 2 && currentStatus === 'confirmed') {
+    await updateEvent(supabase, eventId, {
+      status: 'open',
+      updated_at: new Date().toISOString(),
+    });
+  }
 }
 
 export async function confirmParticipation(
@@ -240,15 +333,27 @@ export async function confirmParticipation(
   userId: string,
   eventId: string,
 ) {
-  const participant = await findParticipant(supabase, eventId, userId);
-  if (!participant) return { data: null, error: 'Not a participant', meta: null };
+  const { data: event } = await findEventForJoin(supabase, eventId);
+  if (!event) return { data: null, error: 'Event not found', meta: null };
 
-  const { data, error } = await updateParticipant(supabase, participant.id, {
-    status: 'confirmed',
-    confirmed_at: new Date().toISOString(),
-  });
-  if (error) return { data: null, error: error.message, meta: null };
-  return { data: EventParticipantSchema.parse(data!), error: null, meta: null };
+  const { data: participant, error } = await findParticipant(supabase, eventId, userId);
+  if (error || !participant) return { data: null, error: 'Not a participant', meta: null };
+  if (participant.status === 'confirmed') {
+    return { data: null, error: 'Participation already confirmed', meta: null };
+  }
+
+  const { data, error: updateError } = await updateParticipant(
+    supabase,
+    participant.id as string,
+    { status: 'confirmed', confirmed_at: new Date().toISOString() },
+    participant.status as string,
+  );
+  if (updateError || !data) {
+    return { data: null, error: updateError ?? 'Failed to confirm participation', meta: null };
+  }
+
+  await syncMatchStatus(supabase, eventId, event.type, event.status ?? 'open');
+  return { data: EventParticipantSchema.parse(data), error: null, meta: null };
 }
 
 export async function declineParticipation(
@@ -256,12 +361,25 @@ export async function declineParticipation(
   userId: string,
   eventId: string,
 ) {
-  const participant = await findParticipant(supabase, eventId, userId);
-  if (!participant) return { data: null, error: 'Not a participant', meta: null };
+  const { data: event } = await findEventForJoin(supabase, eventId);
+  if (!event) return { data: null, error: 'Event not found', meta: null };
 
-  const { data, error } = await updateParticipant(supabase, participant.id, {
-    status: 'declined',
-  });
-  if (error) return { data: null, error: error.message, meta: null };
-  return { data: EventParticipantSchema.parse(data!), error: null, meta: null };
+  const { data: participant, error } = await findParticipant(supabase, eventId, userId);
+  if (error || !participant) return { data: null, error: 'Not a participant', meta: null };
+  if (participant.status === 'declined') {
+    return { data: null, error: 'Participation already declined', meta: null };
+  }
+
+  const { data, error: updateError } = await updateParticipant(
+    supabase,
+    participant.id as string,
+    { status: 'declined' },
+    participant.status as string,
+  );
+  if (updateError || !data) {
+    return { data: null, error: updateError ?? 'Failed to decline participation', meta: null };
+  }
+
+  await syncMatchStatus(supabase, eventId, event.type, event.status ?? 'open');
+  return { data: EventParticipantSchema.parse(data), error: null, meta: null };
 }

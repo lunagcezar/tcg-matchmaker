@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 
-import { result, badRequest, notFound, serverError } from '../lib/responses.js';
+import { createAuthClient } from '../db/client.js';
+import { badRequest, notFound, result, serverError } from '../lib/responses.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { rateLimitMiddleware } from '../middleware/rate-limit.js';
@@ -8,8 +9,9 @@ import type { Bindings } from '../types/hono.js';
 import {
   checkOnboarding,
   createFirstAdmin,
+  signup,
+  loginWithIdentifier,
   getProfile,
-  resolveIdentifier,
   updateProfile,
   suspendAccount,
   exportUserData,
@@ -22,26 +24,38 @@ authRouter.get('/onboarding', async (c) => {
   return result(c, await checkOnboarding(c.var.db));
 });
 
-authRouter.post('/onboarding', rateLimitMiddleware('onboarding', 10, 3600), async (c) => {
+authRouter.post('/onboarding', rateLimitMiddleware('onboarding', 3, 3600), async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const svcResult = await createFirstAdmin(c.var.db, body);
   if (svcResult.error) return badRequest(c, svcResult.error);
   return result(c, svcResult, 201);
 });
 
-authRouter.get('/me', authMiddleware, async (c) => {
-  const svcResult = await getProfile(c.var.db, c.var.user.id);
-  if (!svcResult.data) return notFound(c, svcResult.error ?? 'Profile not found');
+authRouter.post('/signup', rateLimitMiddleware('signup', 3, 3600), async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const svcResult = await signup(
+    c.var.db,
+    c.env,
+    body,
+    c.req.header('CF-Connecting-IP') ?? undefined,
+  );
+  if (svcResult.error) {
+    return badRequest(c, svcResult.error);
+  }
+  return result(c, svcResult, 201);
+});
+
+authRouter.post('/login', rateLimitMiddleware('login', 10, 900), async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const authClient = createAuthClient(c.env.SUPABASE_URL, c.env.SUPABASE_PUBLISHABLE_KEY);
+  const svcResult = await loginWithIdentifier(c.var.db, authClient, body);
+  if (svcResult.error) return badRequest(c, svcResult.error);
   return result(c, svcResult);
 });
 
-authRouter.get('/resolve/:identifier', async (c) => {
-  const identifier = c.req.param('identifier');
-  if (!identifier) {
-    return badRequest(c, 'Identifier is required');
-  }
-  const svcResult = await resolveIdentifier(c.var.db, identifier);
-  if (!svcResult.data) return notFound(c, svcResult.error ?? 'User not found');
+authRouter.get('/me', authMiddleware, async (c) => {
+  const svcResult = await getProfile(c.var.db, c.var.user.id);
+  if (!svcResult.data) return notFound(c, svcResult.error ?? 'Profile not found');
   return result(c, svcResult);
 });
 
@@ -67,7 +81,7 @@ authRouter.post('/export', authMiddleware, async (c) => {
 authRouter.delete(
   '/account',
   authMiddleware,
-  rateLimitMiddleware('account_delete', 10, 900),
+  rateLimitMiddleware('account_delete', 5, 900),
   async (c) => {
     const svcResult = await deleteAccount(c.var.db, c.var.user.id, c.var.user.role);
     if (svcResult.error) return badRequest(c, svcResult.error);

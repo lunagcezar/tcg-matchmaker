@@ -13,6 +13,10 @@ const env = {
     get: vi.fn().mockResolvedValue(null),
     put: vi.fn().mockResolvedValue(undefined),
   },
+  RATE_LIMIT_KV: {
+    get: vi.fn().mockResolvedValue(null),
+    put: vi.fn().mockResolvedValue(undefined),
+  },
 };
 
 const app = new Hono<{ Bindings: typeof env }>().route('/api/geocode', geocodeRouter);

@@ -10,8 +10,8 @@ import {
   testUserId2,
   chain,
   createTestApp,
-  userChain,
   authMock,
+  toMockResponse,
 } from '../../test-utils/supabase.js';
 import { reportRouter, adminRouter } from '../index.js';
 
@@ -66,7 +66,20 @@ describe('Moderation routes', () => {
       (createClient as ReturnType<typeof vi.fn>).mockReturnValue({
         ...authMock(),
         from: vi.fn().mockImplementation((t: string) => {
-          if (t === 'users') return userChain();
+          if (t === 'users')
+            return chain({
+              single: vi.fn().mockResolvedValue(
+                toMockResponse({
+                  id: testUserId,
+                  email: 'a@b.com',
+                  username: 'u',
+                  role: 'player',
+                  banned_at: null,
+                  deleted_at: null,
+                }),
+              ),
+              maybeSingle: vi.fn().mockResolvedValue({ data: { id: targetUserId }, error: null }),
+            });
           if (t === 'reports') return rChain;
           return chain();
         }),

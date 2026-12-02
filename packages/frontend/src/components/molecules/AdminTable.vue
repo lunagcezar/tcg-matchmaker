@@ -5,6 +5,8 @@
       :columns="columns"
       row-key="id"
       :loading="loading"
+      :grid="$q.screen.lt.sm"
+      :dense="$q.screen.lt.md"
       flat
       :card-style="{ background: 'transparent', boxShadow: 'none' }"
     >
@@ -16,18 +18,22 @@
 </template>
 
 <script setup lang="ts">
+import { useQuasar } from 'quasar';
+
 defineProps<{
   rows: unknown[];
   columns: { name: string; label: string; field: string; sortable?: boolean }[];
   loading: boolean;
 }>();
+
+const $q = useQuasar();
 </script>
 
 <style scoped>
 .admin-table-wrap {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .admin-table-wrap :deep(.q-table) {

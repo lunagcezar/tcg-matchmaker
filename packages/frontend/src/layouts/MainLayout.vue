@@ -2,7 +2,7 @@
   <q-layout view="hHh LpR fFf">
     <header class="app-navbar">
       <div class="app-navbar__inner">
-        <div class="row items-center gap-2">
+        <div class="row items-center q-gutter-x-sm">
           <q-btn
             flat
             dense
@@ -10,17 +10,19 @@
             icon="menu"
             class="app-navbar__toggle"
             aria-label="Toggle navigation"
+            :aria-expanded="drawerOpen"
+            aria-controls="app-mobile-drawer"
             @click="drawerOpen = !drawerOpen"
           />
           <router-link
             to="/"
-            class="text-weight-bold text-h6 tracking-tight"
+            class="text-weight-bold text-h6"
             style="color: var(--primary); text-decoration: none"
           >
             {{ $t('app.title') }}
           </router-link>
         </div>
-        <div class="row items-center gap-1">
+        <div class="row items-center q-gutter-x-xs">
           <ThemeLangSwitcher />
           <NotificationBell />
           <UserMenu />
@@ -29,11 +31,16 @@
     </header>
 
     <div
+      v-show="drawerOpen"
+      id="app-mobile-drawer"
       class="app-mobile-drawer"
       :class="{ 'app-mobile-drawer--open': drawerOpen }"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="$t('app.title')"
       data-testid="mobile-drawer"
     >
-      <ul class="space-y-0.5">
+      <ul class="app-nav-list">
         <SiteBranch
           v-for="node in tree"
           :key="node.href"
@@ -42,7 +49,7 @@
         />
       </ul>
       <q-separator />
-      <div class="row items-center gap-1 q-px-sm q-pt-sm">
+      <div class="row items-center q-gutter-x-xs q-px-sm q-pt-sm">
         <ThemeLangSwitcher />
       </div>
       <div class="app-sidebar__footer">
@@ -56,7 +63,7 @@
     <div class="app-shell">
       <nav class="app-sidebar">
         <div class="app-sidebar__scroll">
-          <ul class="space-y-0.5">
+          <ul class="app-nav-list">
             <SiteBranch v-for="node in tree" :key="node.href" :node="node" />
           </ul>
           <q-separator />
@@ -77,7 +84,7 @@
 
 <script setup lang="ts">
 import { useQuasar } from 'quasar';
-import { watch, onMounted, ref } from 'vue';
+import { watch, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 
 import SiteBranch from '@/components/molecules/navigation/SiteBranch.vue';
@@ -104,7 +111,18 @@ watch(
 
 onMounted(() => {
   void authStore.restoreSession();
+  window.addEventListener('keydown', handleKeydown);
 });
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown);
+});
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && drawerOpen.value) {
+    drawerOpen.value = false;
+  }
+}
 
 $q.dark.set(appStore.darkMode);
 watch(

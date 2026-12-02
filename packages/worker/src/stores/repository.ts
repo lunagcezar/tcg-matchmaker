@@ -120,6 +120,37 @@ export async function deleteStoreMembership(
   return { error };
 }
 
+export async function updateStoreMembershipRole(
+  supabase: ReturnType<typeof createSecretClient>,
+  storeId: string,
+  userId: string,
+  role: string,
+) {
+  const { data, error } = await supabase
+    .from('store_memberships')
+    .update({ role })
+    .eq('store_id', storeId)
+    .eq('user_id', userId)
+    .select()
+    .maybeSingle();
+  return { data, error };
+}
+
+export async function transferStoreOwnership(
+  supabase: ReturnType<typeof createSecretClient>,
+  storeId: string,
+  currentOwnerId: string,
+  newOwnerId: string,
+) {
+  const { data, error } = await supabase.rpc('transfer_store_ownership', {
+    p_store_id: storeId,
+    p_current_owner: currentOwnerId,
+    p_new_owner: newOwnerId,
+  });
+  if (error) return { data: null, error: error.message };
+  return { data: data as { ok: boolean; reason?: string } | null, error: null };
+}
+
 export async function countOwnerMemberships(
   supabase: ReturnType<typeof createSecretClient>,
   storeId: string,

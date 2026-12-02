@@ -13,6 +13,7 @@
     >
       <template #extra>
         <TurnstileWidget v-if="siteKey" :site-key="siteKey" @token="turnstileToken = $event" />
+        <q-checkbox v-model="acceptedPrivacy" :label="$t('auth.acceptPrivacy')" />
       </template>
       <template #footer>
         <AuthFooter mode="signup" />
@@ -22,49 +23,62 @@
 </template>
 
 <script setup lang="ts">
-import { useQuasar } from 'quasar';
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import AuthFooter from '@/components/molecules/AuthFooter.vue';
 import AuthForm from '@/components/molecules/AuthForm.vue';
+import TurnstileWidget from '@/components/molecules/TurnstileWidget.vue';
 import { usePageMeta } from '@/composables/usePageMeta';
 import AppCard from '@/layouts/AppCardLayout.vue';
+import { envValue } from '@/lib/env';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 usePageMeta({ titleKey: 'meta.signup', descKey: 'meta.signupDesc' });
-import TurnstileWidget from '@/components/molecules/TurnstileWidget.vue';
-import { apiPost } from '@/composables/useApi';
 
-const $q = useQuasar();
 const authStore = useAuthStore();
 const router = useRouter();
+const { t } = useI18n();
 const loading = ref(false);
 const error = ref('');
 const success = ref('');
 const turnstileToken = ref('');
+const acceptedPrivacy = ref(false);
 
-const siteKey = import.meta.env.QCLI_TURNSTILE_SITE_KEY || '';
+const siteKey = envValue('TURNSTILE_SITE_KEY');
 
 async function handleSignup(data: Record<string, unknown>) {
-  const email = data.email as string;
-  const password = data.password as string;
+  const email = String(data.email ?? '');
+  const password = String(data.password ?? '');
+  const username = String(data.username ?? '');
+
   loading.value = true;
   error.value = '';
   success.value = '';
+
   try {
-    if (turnstileToken.value) {
-      const verifyBody = await apiPost('/api/verify-turnstile', { token: turnstileToken.value });
-      if (!(verifyBody.data as Record<string, unknown>)?.success) {
-        error.value = 'Captcha verification failed';
-        return;
-      }
+    if (!acceptedPrivacy.value) {
+      error.value = t('auth.acceptPrivacy');
+      return;
     }
-    await authStore.signUp(email, password);
-    $q.notify({ type: 'positive', message: 'Account created! You can now sign in.' });
+    if (siteKey && !turnstileToken.value) {
+      error.value = t('auth.captchaFailed');
+      return;
+    }
+
+    await authStore.signUp({
+      email,
+      password,
+      username,
+      accepted_privacy: acceptedPrivacy.value,
+      ...(turnstileToken.value ? { turnstile_token: turnstileToken.value } : {}),
+    });
+
+    success.value = t('auth.accountCreated');
     void router.push('/login');
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Failed to sign up';
+    error.value = e instanceof Error ? e.message : t('auth.signupFailed');
   } finally {
     loading.value = false;
   }

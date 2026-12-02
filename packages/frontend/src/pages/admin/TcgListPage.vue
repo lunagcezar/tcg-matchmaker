@@ -1,8 +1,8 @@
 <template>
-  <q-page class="q-pa-md">
+  <q-page>
     <AdminPageHeader
       :title="$t('admin.manageTcgs')"
-      action-label="New TCG"
+      :action-label="$t('admin.newTcg')"
       action-to="/admin/tcgs/create"
     />
     <AdminTable :rows="tcgs" :columns="columns" :loading="loading">
@@ -13,9 +13,17 @@
             dense
             icon="category"
             color="primary"
+            :aria-label="$t('admin.newFormat')"
             :to="`/admin/tcgs/${row.id as string}/formats`"
           />
-          <q-btn flat dense icon="delete" color="negative" @click="openDelete(row)" />
+          <q-btn
+            flat
+            dense
+            icon="delete"
+            color="negative"
+            :aria-label="$t('common.delete')"
+            @click="openDelete(row)"
+          />
         </q-td>
       </template>
     </AdminTable>

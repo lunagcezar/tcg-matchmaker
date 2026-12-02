@@ -1,7 +1,8 @@
 import { ACCOUNT_BANNED_MESSAGE, ACCOUNT_DELETED_MESSAGE } from '@/lib/authMessages';
+import { envValue } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
 
-const BASE_URL = import.meta.env.QCLI_API_URL || 'http://localhost:8787';
+const BASE_URL = envValue('API_URL') || 'http://localhost:8787';
 
 type ApiEnvelope = {
   data: unknown;

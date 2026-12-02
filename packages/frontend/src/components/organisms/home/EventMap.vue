@@ -17,19 +17,29 @@ const mapContainer = ref<HTMLDivElement | null>(null);
 let map: L.Map | null = null;
 let markerGroup: L.MarkerClusterGroup | null = null;
 let tileLayer: L.TileLayer | null = null;
+let resizeObserver: ResizeObserver | null = null;
 const $q = useQuasar();
 const defaultCenter: [number, number] = [-3.7184, -38.5434];
 
-function tileUrl(): string {
+const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const CARTO_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+
+function tileConfig(): { url: string; attribution: string } {
   return $q.dark.isActive
-    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-    : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    ? {
+        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+        attribution: CARTO_ATTRIBUTION,
+      }
+    : { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: OSM_ATTRIBUTION };
 }
 
 function updateTiles() {
   if (!map) return;
   if (tileLayer) map.removeLayer(tileLayer);
-  tileLayer = L.tileLayer(tileUrl()).addTo(map);
+  const config = tileConfig();
+  tileLayer = L.tileLayer(config.url, { attribution: config.attribution }).addTo(map);
 }
 
 function iconForType(type: string) {
@@ -48,17 +58,30 @@ function iconForType(type: string) {
   });
 }
 
+/**
+ * Builds the popup with DOM nodes instead of interpolating user content into
+ * an HTML string. Event names are user-controlled and must never be parsed as
+ * markup by the browser.
+ */
+function buildPopup(event: Record<string, unknown>) {
+  const container = document.createElement('div');
+  const title = document.createElement('b');
+  title.textContent = String(event.name || event.type || '');
+  container.appendChild(title);
+  return container;
+}
+
 function rebuildMarkers() {
   if (!markerGroup) return;
   markerGroup.clearLayers();
   const latlngs: L.LatLng[] = [];
   props.events.forEach((e) => {
-    const lat = e.lat as number;
-    const lng = e.lng as number;
-    if (!lat || !lng) return;
+    const lat = Number(e.lat);
+    const lng = Number(e.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     latlngs.push(L.latLng(lat, lng));
-    const marker = L.marker([lat, lng], { icon: iconForType(e.type as string) });
-    marker.bindPopup(`<b>${(e.name || e.type) as string}</b>`);
+    const marker = L.marker([lat, lng], { icon: iconForType(String(e.type ?? '')) });
+    marker.bindPopup(buildPopup(e));
     markerGroup!.addLayer(marker);
   });
   if (latlngs.length > 0) {
@@ -85,21 +108,30 @@ watch(
 onMounted(() => {
   if (!mapContainer.value) return;
   map = L.map(mapContainer.value, {
-    attributionControl: false,
-    zoomControl: false,
+    attributionControl: true,
+    zoomControl: true,
   });
   markerGroup = L.markerClusterGroup({ chunkedLoading: true });
   map.addLayer(markerGroup);
-  tileLayer = L.tileLayer(tileUrl()).addTo(map);
+  const config = tileConfig();
+  tileLayer = L.tileLayer(config.url, { attribution: config.attribution }).addTo(map);
   if (props.events.length > 0) {
     rebuildMarkers();
   } else {
     map.setView(defaultCenter, 13);
   }
+
+  resizeObserver = new ResizeObserver(() => {
+    map?.invalidateSize();
+  });
+  resizeObserver.observe(mapContainer.value);
 });
 
 onUnmounted(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   map?.remove();
+  map = null;
 });
 </script>
 

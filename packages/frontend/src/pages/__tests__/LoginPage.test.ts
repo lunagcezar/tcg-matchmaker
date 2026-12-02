@@ -86,7 +86,6 @@ describe('LoginPage', () => {
       handleLogin: (data: { identifier: string; password: string }) => Promise<void>;
     };
     await vm.handleLogin({ identifier: 'test@test.com', password: 'password123' });
-    expect(store.resolveIdentifier).toHaveBeenCalledWith('test@test.com');
     expect(store.signIn).toHaveBeenCalledWith('test@test.com', 'password123', true);
   });
 

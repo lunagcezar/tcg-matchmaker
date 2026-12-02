@@ -64,8 +64,7 @@ async function handleLogin(data: Record<string, unknown>) {
   error.value = '';
   success.value = '';
   try {
-    const email = await authStore.resolveIdentifier(identifier);
-    await authStore.signIn(email, password, rememberMe.value);
+    await authStore.signIn(identifier, password, rememberMe.value);
     success.value = '';
     const redirect = (route.query.redirect as string) || '/';
     void router.push(redirect);
@@ -73,6 +72,7 @@ async function handleLogin(data: Record<string, unknown>) {
     const message = e instanceof Error ? e.message : '';
     if (message === ACCOUNT_BANNED_MESSAGE) error.value = t('auth.banned');
     else if (message === ACCOUNT_DELETED_MESSAGE) error.value = t('auth.deleted');
+    else if (message === 'Account is suspended') error.value = t('auth.suspended');
     else error.value = message || 'Failed to sign in';
   } finally {
     loading.value = false;

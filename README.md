@@ -112,8 +112,8 @@ supabase gen types typescript --local > packages/shared/src/database.types.ts
 bash scripts/setup-dev.sh
 
 # 6. In separate terminals:
-pnpm dev:worker    # Worker at http://localhost:8787
-pnpm dev:frontend  # Frontend at http://localhost:9000
+pnpm -F @tcg/worker dev    # Worker at http://localhost:8787
+pnpm -F @tcg/frontend dev  # Frontend at http://localhost:9000
 ```
 
 ### Supabase local stack
@@ -229,10 +229,11 @@ Frontend env variables are provided at build time by Cloudflare Pages.
 
 | Command                         | Description                                                         |
 | ------------------------------- | ------------------------------------------------------------------- |
-| `pnpm dev:frontend`             | Start the Quasar dev server                                         |
-| `pnpm dev:worker`               | Start the Worker dev server                                         |
-| `pnpm build:frontend`           | Build the frontend for production                                   |
-| `pnpm build:worker`             | Build the Worker for production                                     |
+| `pnpm dev`                      | Start Worker and frontend together                                  |
+| `pnpm -F @tcg/frontend dev`     | Start the Quasar dev server                                         |
+| `pnpm -F @tcg/worker dev`       | Start the Worker dev server                                         |
+| `pnpm -F @tcg/frontend build`   | Build the frontend for production                                   |
+| `pnpm build`                    | Build every workspace package                                       |
 | `pnpm test`                     | Run all Vitest tests (worker + frontend)                            |
 | `pnpm test:coverage`            | Run frontend tests with V8 coverage + thresholds                    |
 | `pnpm test:e2e`                 | Run Playwright e2e tests (frontend)                                 |
@@ -312,7 +313,7 @@ This must be run after every schema migration and requires `supabase start` to b
 ### Frontend (Cloudflare Pages)
 
 1. Connect your Git repository to Cloudflare Pages.
-2. Build command: `pnpm build:frontend`
+2. Build command: `pnpm -F @tcg/frontend build`
 3. Output directory: `packages/frontend/dist/spa`
 4. Environment variables (set in Pages dashboard):
    - `VITE_SUPABASE_URL` — Supabase project URL

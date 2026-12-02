@@ -17,6 +17,8 @@ export type Bindings = {
   NOMINATIM_USER_AGENT: string;
   GEOCODING_KV: KVNamespace;
   RATE_LIMIT_KV?: KVNamespace;
+  CORS_ORIGINS?: string;
+  LOG_LEVEL?: string;
 };
 
 export type Variables = {

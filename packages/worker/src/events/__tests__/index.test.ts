@@ -329,6 +329,24 @@ describe('Event routes', () => {
 
       (createClient as ReturnType<typeof vi.fn>).mockReturnValue({
         ...authMock(),
+        rpc: vi.fn().mockResolvedValue({
+          data: {
+            ok: true,
+            participant: {
+              id: '00000000-0000-0000-0000-000000000010',
+              event_id: eventId,
+              user_id: testUserId,
+              role: 'opponent',
+              status: 'pending',
+              confirmed_at: null,
+              score: null,
+              placement: null,
+              seed: null,
+              created_at: '2026-07-14T00:00:00.000Z',
+            },
+          },
+          error: null,
+        }),
         from: vi.fn().mockImplementation((t: string) => {
           if (t === 'users') return userChain();
           if (t === 'events') return eChain;
