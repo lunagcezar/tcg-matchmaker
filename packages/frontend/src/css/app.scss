@@ -3,6 +3,8 @@
 @import '@fontsource-variable/cascadia-code';
 
 :root {
+  /* Width of the centered app shell (sidebar + content). */
+  --app-shell-max-width: 56rem;
   --background: oklch(97.58% 0.00577 307.732);
   --foreground: oklch(37.028% 0.04981 305.31);
   --card: var(--background);
@@ -247,8 +249,8 @@ pre,
 .app-shell {
   display: flex;
   align-items: flex-start;
-  width: min(calc(100% - 2rem), 90rem);
-  max-width: 90rem;
+  width: min(calc(100% - 2rem), var(--app-shell-max-width));
+  max-width: var(--app-shell-max-width);
   margin: 0 auto;
 }
 
@@ -267,7 +269,7 @@ pre,
   transform: translateX(-50%);
   z-index: 1000;
   height: 3rem;
-  width: min(calc(100% - 2rem), 90rem);
+  width: min(calc(100% - 2rem), var(--app-shell-max-width));
   background-color: color-mix(in oklch, var(--background) 80%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
