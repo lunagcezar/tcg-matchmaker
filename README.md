@@ -98,23 +98,22 @@ git clone <repo-url>
 cd tcg-matchmaker
 pnpm install
 
-# 2. Configure environment
-cp .env.example .env
-# Edit .env with your Supabase project credentials
+# 2. Automated local setup (Supabase + env files + migrations + seed + auth users)
+pnpm setup:local -- --reset --yes
 
-# 3. Start local Supabase
-supabase start
-
-# 4. Generate TypeScript types from local DB
-supabase gen types typescript --local > packages/shared/src/database.types.ts
-
-# 5. Seed the database with sample data and create auth users:
-bash scripts/setup-dev.sh
-
-# 6. In separate terminals:
+# 3. In separate terminals:
 pnpm -F @tcg/worker dev    # Worker at http://localhost:8787
 pnpm -F @tcg/frontend dev  # Frontend at http://localhost:9000
 ```
+
+`pnpm setup:local` is idempotent: it starts Supabase, reads the credentials with
+`supabase status -o env`, writes `packages/frontend/.env` and
+`packages/worker/.dev.vars`, applies pending migrations, creates the seed Auth
+users and prints a summary. Use `--reset` for a fresh database (migrations +
+`supabase/seed.sql`); without it, existing data is preserved.
+
+See [`scripts/setup-local-supabase.mjs`](scripts/setup-local-supabase.mjs) for
+all flags (`--dry-run`, `--skip-start`, `--skip-migrations`, `--types`, `--force`).
 
 ### Supabase local stack
 
@@ -123,17 +122,17 @@ The local Supabase stack provides PostgreSQL (with PostGIS), Auth, and Storage:
 ```bash
 supabase start                    # Start all services
 supabase stop                     # Stop all services
-supabase db push --local          # Apply new migrations to local DB
-supabase db reset --local         # Reset local DB and re-apply all migrations
+supabase db push          # Apply new migrations to local DB
+supabase db reset         # Reset local DB and re-apply all migrations
 supabase db diff                  # Generate migration from schema changes
 supabase gen types typescript     # Generate TypeScript types from DB
 ```
 
 The local Supabase dashboard is available at `http://localhost:54323`.
 
-**Migrating**: After adding a new migration to `supabase/migrations/`, run `supabase db push --local` to apply it. Then regenerate types with `supabase gen types typescript --local > packages/shared/src/database.types.ts`.
+**Migrating**: After adding a new migration to `supabase/migrations/`, run `supabase db push` to apply it. Then regenerate types with `supabase gen types typescript > packages/shared/src/database.types.ts`.
 
-**Resetting**: To start fresh, run `supabase db reset --local`. This drops all data, re-applies every migration, and runs `supabase/seed.sql`. Useful when testing schema changes or recovering from a broken state.
+**Resetting**: To start fresh, run `supabase db reset`. This drops all data, re-applies every migration, and runs `supabase/seed.sql`. Useful when testing schema changes or recovering from a broken state.
 
 ### Seed data
 
@@ -155,26 +154,22 @@ The `supabase/seed.sql` file creates sample data for local development:
 | `carol@example.com`  | `carol`  | Player |
 | `dave@example.com`   | `dave`   | Player |
 
-The seed creates profile records (`public.users`) but **cannot** create Supabase Auth records, because the `auth` schema is created by the auth container on startup — after the seed runs. To create auth users and enable login, run the setup script:
+The seed creates profile records (`public.users`) but **cannot** create Supabase Auth records, because the `auth` schema is created by the auth container on startup — after the seed runs. `pnpm setup:local` creates the matching Auth users (same UUIDs, same password) using the Auth Admin API, so login works immediately.
 
 ```bash
-bash scripts/setup-dev.sh
+pnpm setup:local -- --reset --yes   # fresh DB (migrations + seed) + auth users
+pnpm setup:local                    # sync env + pending migrations + auth users
+pnpm setup:local -- --types         # also regenerate packages/shared/src/database.types.ts
+pnpm setup:local -- --dry-run       # show planned changes without writing
 ```
-
-This script:
-
-1. Runs `supabase db reset --local` (applies migrations + seed)
-2. Waits for the auth container to start
-3. Inserts auth users with bcrypt passwords into `auth.users` and `auth.identities`
-4. Uses the same hardcoded UUIDs from the seed, so all foreign key references work
 
 To apply migrations without seed:
 
 ```bash
-supabase db push --local          # Applies pending migrations only (no seed)
+supabase db push          # Applies pending migrations only (no seed)
 ```
 
-This is useful when you already have seed data you want to keep. For production, `supabase db push` (without `--local`) always runs migrations only — seed is local-only by design.
+This is useful when you already have seed data you want to keep. For production, use `supabase db push --remote` (or `supabase db push` with a linked project) to run migrations only — seed is local-only by design.
 
 To disable seed entirely, set `enabled = false` in the `[db.seed]` section of `supabase/config.toml`.
 
@@ -192,6 +187,8 @@ For E2E tests, ensure local Supabase is running (`supabase start`) and `.env` fi
 
 ### Frontend (`packages/frontend/.env`)
 
+Both `VITE_*` and `QCLI_*` prefixes are accepted (`src/lib/env.ts`).
+
 | Variable                        | Description                                             |
 | ------------------------------- | ------------------------------------------------------- |
 | `VITE_SUPABASE_URL`             | Supabase project URL                                    |
@@ -200,7 +197,10 @@ For E2E tests, ensure local Supabase is running (`supabase start`) and `.env` fi
 | `VITE_SENTRY_DSN`               | Sentry DSN for frontend error tracking                  |
 | `VITE_API_URL`                  | Hono Worker URL (e.g., `http://localhost:8787` locally) |
 
-### Worker (`packages/worker/.env`)
+### Worker (`packages/worker/.dev.vars`)
+
+Wrangler reads local secrets from `packages/worker/.dev.vars` (generated by
+`pnpm setup:local`; template in `.dev.vars.example`).
 
 | Variable                   | Description                                      |
 | -------------------------- | ------------------------------------------------ |
@@ -237,6 +237,10 @@ Frontend env variables are provided at build time by Cloudflare Pages.
 | `pnpm test`                     | Run all Vitest tests (worker + frontend)                            |
 | `pnpm test:coverage`            | Run frontend tests with V8 coverage + thresholds                    |
 | `pnpm test:e2e`                 | Run Playwright e2e tests (frontend)                                 |
+| `pnpm test:setup`               | Run the setup-script unit tests (`node --test`)                     |
+| `pnpm setup:local`              | Start Supabase, sync env, apply migrations and seed Auth users      |
+| `pnpm setup:local -- --reset`   | Fresh local DB (migrations + seed) and Auth users                   |
+| `pnpm db:setup`                 | Alias for `setup:local -- --reset --yes` (fully automated)          |
 | `pnpm lint`                     | Check Oxfmt formatting + run Oxlint across all packages             |
 | `pnpm lint:strict`              | Oxlint with `suspicious`/`perf` as warnings (progressive hardening) |
 | `pnpm lint:fix`                 | Fix Oxfmt formatting + fix Oxlint issues across all packages        |

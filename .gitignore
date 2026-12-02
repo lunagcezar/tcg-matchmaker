@@ -2,7 +2,14 @@ node_modules/
 dist/
 coverage/
 .env
+.env.*
+!.env.example
+!.env.*.example
 .wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.bak
 supabase/.branches
 supabase/.temp
 *.local

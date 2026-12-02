@@ -2,11 +2,11 @@
 -- Apply with: supabase db reset --local
 -- Regenerate types after: supabase gen types typescript --local > packages/shared/src/database.types.ts
 --
--- Auth users (for login) are created separately by scripts/setup-dev.sh
+-- Auth users (for login) are created separately by scripts/setup-local-supabase.mjs
 -- because the auth schema doesn't exist at seed time (it's created by the
 -- auth container on startup). See README.md for details.
 --
--- Accounts (after running scripts/setup-dev.sh, all passwords: password123):
+-- Accounts (after running `pnpm setup:local -- --reset --yes`, all passwords: password123):
 --   admin@tcgmatch.app  (role: admin)
 --   alice@example.com   (role: player)
 --   bob@example.com     (role: player)

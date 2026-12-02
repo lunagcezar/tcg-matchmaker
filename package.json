@@ -19,7 +19,10 @@
     "format:check": "oxfmt --check .",
     "prepare": "husky",
     "db:types": "supabase gen types typescript --local > packages/shared/src/database.types.ts",
-    "db:setup": "bash scripts/setup-dev.sh"
+    "setup:local": "node scripts/setup-local-supabase.mjs",
+    "setup:local:reset": "node scripts/setup-local-supabase.mjs --reset --yes",
+    "test:setup": "node --test scripts/lib/setup-local/__tests__",
+    "db:setup": "node scripts/setup-local-supabase.mjs --reset --yes"
   },
   "devDependencies": {
     "concurrently": "^9.2.4",

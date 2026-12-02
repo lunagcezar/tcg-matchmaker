@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/setup-local-supabase.mjs` (+ `scripts/lib/setup-local/`): cross-platform local bootstrap that starts Supabase, reads `supabase status -o env`, syncs `packages/frontend/.env` and `packages/worker/.dev.vars`, applies migrations, seeds Auth users idempotently and prints a summary.
+  - Root scripts: `pnpm setup:local`, `pnpm setup:local:reset`, `pnpm setup:local -- --reset --yes`, `pnpm test:setup`; `pnpm db:setup` now aliases the Node script.
+  - Flags: `--skip-start`, `--skip-migrations`, `--reset`, `--yes`, `--types`, `--force`, `--non-interactive`, `--interactive`, `--dry-run`, `--help`.
+  - Replaces `scripts/setup-dev.sh` (bash/curl), which did not work on Windows.
+  - Env files are merged (comments/unmanaged keys preserved), backed up as `*.bak`, and refuse to overwrite remote Supabase URLs without `--force`.
+  - Unit tests for status parsing, env merging and seed user fixtures (`node --test`).
+
 ### Changed
 
 - Spec: `spec/spec-082-audit-remediation-p0-security.md`; applied the P0 security/business-rule findings plus the structural UI fixes.

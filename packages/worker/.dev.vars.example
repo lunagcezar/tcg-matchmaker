@@ -1,0 +1,9 @@
+# Copie para packages/worker/.dev.vars (gerado automaticamente por `pnpm setup:local`)
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_SECRET_KEY=sb_secret_from_supabase_status
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_from_supabase_status
+
+RESEND_API_KEY=
+TURNSTILE_SECRET_KEY=
+SENTRY_DSN=
+NOMINATIM_USER_AGENT=TCGMatchmaker/0.0

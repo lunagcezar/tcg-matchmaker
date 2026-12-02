@@ -375,17 +375,20 @@ In-app notifications use a `notifications` table + Supabase Realtime subscriptio
 
 ### Bracket types
 
-All five bracket types are implemented in the Worker (`packages/worker/src/tournaments/bracket-generators.ts`). The start route selects the correct generator based on `events.bracket_type`:
+`packages/worker/src/tournaments/bracket-generators.ts` implements the two
+formats that are considered correct:
 
-| Type                   | Generator                          | Strategy                                      |
-| ---------------------- | ---------------------------------- | --------------------------------------------- |
-| **Single elimination** | `generateSingleEliminationBracket` | Tree bracket, pair by seed                    |
-| **Double elimination** | `generateDoubleElimination`        | Winners + losers brackets + grand final       |
-| **Round robin**        | `generateRoundRobin`               | Circle method, every player vs every other    |
-| **Swiss system**       | `generateSwiss`                    | Random pairing per round, configurable rounds |
-| **Pool play**          | `generatePoolPlay`                 | Groups of 4 round-robin → knockout round      |
+| Type                   | Generator                       | Strategy                                   |
+| ---------------------- | ------------------------------- | ------------------------------------------ |
+| **Single elimination** | `buildSingleEliminationBracket` | Power-of-two tree, byes auto-advanced      |
+| **Round robin**        | `buildRoundRobinBracket`        | Circle method, every player vs every other |
 
-Selection at tournament creation via `q-select` with all five options.
+Double elimination, Swiss and Pool Play remain in the `bracket_type` enum for
+future work, but `POST /api/tournaments/:id/start` returns 400 for them and the
+create form disables those options (`SUPPORTED_BRACKET_TYPES` in `@tcg/shared`).
+Do not re-enable a format until its graph invariants are covered by tests.
+
+Selection at tournament creation via `q-select`; unsupported options are disabled.
 
 Bracket visualization uses **D3.js** (`useBracketD3` composable) — SVG rendering with rounds as columns, match boxes with player names, winner highlighting, and connector lines. The ManagePage provides match result reporting (P1 Wins, P2 Wins, Walkover) for tournament organizers.
 
@@ -461,6 +464,7 @@ Public detail pages (`/matches/:id`, `/tournaments/:id`, `/stores/:id`, `/profil
 | `supabase db diff`              | Generate migration from schema changes                              |
 | `supabase gen types typescript` | Generate TypeScript types from DB                                   |
 | `supabase db push`              | Push migrations to production                                       |
+| `pnpm setup:local`              | Start Supabase, sync env files, apply migrations, seed Auth users   |
 | `pnpm db:setup`                 | Reset local DB (migrations + seed) and create dev auth users        |
 | `wrangler dev`                  | Start Worker locally                                                |
 | `wrangler deploy`               | Deploy Worker to production                                         |

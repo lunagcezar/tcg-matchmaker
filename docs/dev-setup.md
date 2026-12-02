@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+
+- [Node.js](https://nodejs.org/) 22.12+ (or 24/26)
 - [pnpm](https://pnpm.io/) 9+
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Supabase CLI](https://supabase.com/docs/guides/cli)
@@ -14,39 +14,43 @@
 # 1. Install dependencies
 pnpm install
 
-# 2. Configure environment
-cp .env.example .env
-# Edit .env with credentials from `supabase status` after step 3
+# 2. Start Supabase + sync env + migrations + seed + auth users
+pnpm setup:local -- --reset --yes
 
-# 3. Start Supabase
-supabase start
-
-# 4. Generate TypeScript types from local DB
-supabase gen types typescript --local > packages/shared/src/database.types.ts
-
-# 5. Seed database + create auth users
-bash scripts/setup-dev.sh
-
-# 6. In separate terminals:
+# 3. In separate terminals:
 #    Worker at http://localhost:8787
-cd packages/worker && pnpm dev
+pnpm -F @tcg/worker dev
 
 #    Frontend at http://localhost:9000
-cd packages/frontend && quasar dev
+pnpm -F @tcg/frontend dev
+```
+
+`pnpm setup:local` (without `--reset`) is the day-to-day command: it starts
+Supabase if needed, reads `supabase status -o env`, writes
+`packages/frontend/.env` and `packages/worker/.dev.vars`, applies pending
+migrations and ensures the seed Auth users exist. It never drops data.
+
+Useful flags:
+
+```bash
+pnpm setup:local -- --dry-run       # show planned changes
+pnpm setup:local -- --reset --yes   # fresh DB (migrations + seed + auth users)
+pnpm setup:local -- --types         # also regenerate database.types.ts
+pnpm setup:local -- --force         # overwrite env files pointing to a remote Supabase
 ```
 
 ## Seed data
 
-The setup script (`scripts/setup-dev.sh`) does two things:
+The setup script does two things:
 
-1. **`supabase db reset --local`** — applies all migrations then runs `supabase/seed.sql`, which inserts sample records:
+1. **`supabase db reset`** (only with `--reset`) — applies all migrations then runs `supabase/seed.sql`, which inserts sample records:
    - `users` — 5 profile records (admin + 4 players)
    - `tcgs` — 4 TCGs (Magic, Pokémon, Yu-Gi-Oh!, One Piece) with formats
    - `game_stores` — 3 stores in Fortaleza
    - `events` — 5 events (matches + trading sessions, some with participants)
    - `notifications`, `reports`, `audit_log` — sample records
 
-2. **Auth user creation** — waits for the Auth container to start, then calls the Auth Admin API to create login-capable users with the **same UUIDs** used in the seed, so all foreign keys (event creators, participants, store owners) remain valid.
+2. **Auth user creation** — waits for the Auth container to start, then calls the Auth Admin API to create (or update) login-capable users with the **same UUIDs** used in the seed, so all foreign keys (event creators, participants, store owners) remain valid.
 
 ### Seed accounts
 
@@ -62,14 +66,14 @@ All use password `password123`:
 
 ### Why a separate script?
 
-The `auth` schema (with `users` and `identities` tables) is created by the Supabase Auth service when its container starts. This happens _after_ `supabase db reset --local` finishes. You cannot create auth users from `seed.sql` because the auth tables don't exist at seed time. The setup script bridges this gap by waiting for the Auth API and creating users via the admin endpoint.
+The `auth` schema (with `users` and `identities` tables) is created by the Supabase Auth service when its container starts. This happens _after_ `supabase db reset` finishes. You cannot create auth users from `seed.sql` because the auth tables don't exist at seed time. The setup script bridges this gap by waiting for the Auth API and creating users via the admin endpoint.
 
 ## Running without seed
 
 To apply migrations without seed data:
 
 ```bash
-supabase db push --local
+supabase db push
 ```
 
 To permanently disable the seed, set `enabled = false` in the `[db.seed]` section of `supabase/config.toml`.
@@ -77,10 +81,10 @@ To permanently disable the seed, set `enabled = false` in the `[db.seed]` sectio
 ## Resetting
 
 ```bash
-bash scripts/setup-dev.sh
+pnpm setup:local -- --reset --yes
 ```
 
-This is idempotent — re-running it drops everything, re-applies migrations, re-seeds, and re-creates auth users.
+This drops everything, re-applies migrations, re-seeds, and re-creates auth users.
 
 ## Manual auth user creation
 
